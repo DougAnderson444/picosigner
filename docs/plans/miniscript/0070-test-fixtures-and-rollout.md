@@ -132,10 +132,55 @@ Do not claim support for unsupported miniscript fragments; document exact subset
 
 ---
 
+## Implementation checklist
+
+### Fixture files
+
+- [ ] `miniscript_keyc_happy.psbt` — keyC branch, sequence satisfies `older(4320)`.
+- [ ] `miniscript_wrong_script_hash.psbt`
+- [ ] `miniscript_wrong_origin.psbt`
+- [ ] `miniscript_wrong_derivation.psbt`
+- [ ] `miniscript_older_mismatch.psbt`
+- [ ] `miniscript_sortedmulti_branch_selected.psbt`
+- [ ] `miniscript_ambiguous_branch.psbt`
+- [ ] `miniscript_unsupported_feature.psbt`
+- [ ] Runtime/emulator copies placed in `emulator/fixtures/`.
+- [ ] Deterministic generator committed alongside static fixture files.
+- [ ] Human-readable manifest (`.json` or `.md`) with descriptor, fingerprints, paths, expected branch, expected pass/fail.
+
+### Test layers
+
+- [ ] Layer A — parser/policy unit tests complete.
+- [ ] Layer B — ownership verification tests complete.
+- [ ] Layer C — satisfaction planner tests complete.
+- [ ] Layer D — signing tests complete.
+- [ ] Layer E — review/UI tests complete.
+- [ ] Layer F — end-to-end consensus checks complete (witness reconstruction + script evaluation).
+
+### Memory / performance gates
+
+- [ ] `just size` run before and after full miniscript changes; delta recorded here: <!-- delta: -->
+- [ ] No long-lived `PolicyModel`/miniscript allocations persist into the scan transition.
+
+---
+
 ## Final acceptance criteria
 
-- Full fixture matrix passes.
-- Golden updates reviewed and intentional.
-- Legacy signing behavior unchanged.
-- Memory/security gates pass.
-- `just test` passes cleanly.
+- [ ] Full fixture matrix passes (all 8 fixtures).
+- [ ] Golden updates reviewed and intentional.
+- [ ] Legacy signing behavior unchanged.
+- [ ] Memory/security gates pass (see checklists above).
+- [ ] `just test` passes cleanly.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Tick every finished item in the "Implementation checklist", "Security regression checklist", and "Final acceptance criteria" sections above as work is committed.
+2. Run `just size` before and after and fill in the delta before marking that item done.
+3. Update `docs/plans/miniscript/0090-implementation-checklist.md` in the same commit that completes the relevant work.
+4. If implementation differs from this plan, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+5. Commit generated fixture `.psbt` files in `emulator/fixtures/`; never rely on gitignored paths in tests.
+6. The generator source must be committed alongside fixtures so they are reproducible.

@@ -148,10 +148,69 @@ Use small fixtures with hand-checkable expectations.
 
 ---
 
+## Implementation checklist
+
+### Module setup
+
+- [ ] Create `wallet/src/miniscript_satisfy.rs`.
+- [ ] Define `SatisfactionPlan`, `WitnessItemTemplate` types.
+- [ ] Export `plan_satisfaction` via `wallet/src/lib.rs`.
+- [ ] Add `WalletError::AmbiguousSatisfaction`.
+
+### Branch selection
+
+- [ ] Enumerate satisfiable branches from `PolicyModel`.
+- [ ] Filter by: owned keys ⊇ required keys AND `older(n)` sequence satisfied.
+- [ ] 0 satisfiable → `PolicyRejected`.
+- [ ] 1 satisfiable → select.
+- [ ] >1 satisfiable → `AmbiguousSatisfaction` (never silently pick first).
+
+### Relative timelock enforcement
+
+- [ ] Implement BIP68-consistent `older(n)` checks.
+- [ ] Reject if sequence has disabled-relative-locktime flag set.
+- [ ] Handle unit mismatch (time-based vs block-based flags).
+- [ ] Reject if required `n` > sequence masked value.
+
+### Witness shape generation
+
+- [ ] Produce `Vec<WitnessItemTemplate>` in consensus-correct order per branch type.
+- [ ] Cover sortedmulti branch skeleton: `sigX sigY <script>`.
+- [ ] Cover `pk+older` branch skeleton: `sigC <discriminators> <script>`.
+- [ ] Add invariant test for witness item ordering.
+
+### Integration
+
+- [ ] Expose `SatisfactionPlan` branch/timelock data in `wallet/src/review.rs` review object.
+- [ ] Integrate `plan_satisfaction` call in `wallet/src/sign.rs` before key selection.
+
+### Tests
+
+- [ ] `single_satisfiable_branch_selected`
+- [ ] `no_satisfiable_branch_rejected`
+- [ ] `multiple_satisfiable_branches_rejected_as_ambiguous`
+- [ ] `older_sequence_satisfied_accepts`
+- [ ] `older_sequence_mismatch_rejects`
+- [ ] `witness_template_for_target_sortedmulti_or_d_shape_is_stable`
+
+---
+
 ## Acceptance criteria
 
-- Planner emits deterministic single-branch plans or fail-closed errors.
-- `older(n)` requirements are validated against sequence.
-- Witness template generation exists for supported subset.
-- Review/sign layers can consume planner output.
-- `just test` passes.
+- [ ] Planner emits deterministic single-branch plans or fail-closed errors.
+- [ ] `older(n)` requirements are validated against sequence.
+- [ ] Witness template generation exists for supported subset.
+- [ ] Review/sign layers can consume planner output.
+- [ ] `just test` passes.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Tick every finished item in the "Implementation checklist" and "Acceptance criteria" sections above as work is committed.
+2. Run `just size` and document delta if BSS changes materially.
+3. Update `docs/plans/miniscript/0090-implementation-checklist.md` in the same commit that completes the relevant work — tick every item that is now done, including tests and exit criteria.
+4. If implementation differs from this plan, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+5. Never auto-resolve ambiguous branches; fail-closed is the only acceptable behaviour.

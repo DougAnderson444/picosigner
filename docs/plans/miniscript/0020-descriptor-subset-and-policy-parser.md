@@ -145,6 +145,62 @@ Use Krux as content inspiration (show key mapping + policy tree), but keep forma
 
 ---
 
+## Implementation checklist
+
+### Module setup
+
+- [ ] Create `wallet/src/miniscript_policy.rs`.
+- [ ] Define `PolicyModel`, `PolicyKey`, `PolicyNode`, `BranchDescriptor`, `PolicyFlag`, `RelativeLock` types.
+- [ ] Export `analyze_descriptor` and `analyze_witness_script` from `wallet/src/lib.rs`.
+
+### Step 1 — parse + canonical reserialize
+
+- [ ] Parse descriptor string using miniscript crate.
+- [ ] Re-serialize and require exact string equality with input (canonicalization check).
+- [ ] Reject if top-level wrapper is not `wsh`.
+
+### Step 2 — normalized internal tree
+
+- [ ] Convert miniscript AST to internal `PolicyNode` enum.
+- [ ] Cover all subset-allowed node types: `Pk`, `Multi`, `SortedMulti`, `Older`, `AndV`, `OrD`, `VPk`.
+
+### Step 3 — node allowlist enforcement
+
+- [ ] Recursive tree walk; reject on first unsupported node with `UnsupportedDescriptorFeature`.
+- [ ] Unit tests for each unsupported construct type.
+
+### Step 4 — key extraction
+
+- [ ] Assign deterministic A/B/C labels (preorder first-seen).
+- [ ] Preserve origin fingerprint/path per key.
+- [ ] Populate `PolicyKey` vec in `PolicyModel`.
+
+### Step 5 — branch descriptors
+
+- [ ] Traverse `or_d` structures to enumerate satisfiable branches.
+- [ ] For each branch: compute required keys, required `older` value, witness template shape.
+- [ ] Reject indistinguishable branches.
+- [ ] Populate `BranchDescriptor` vec in `PolicyModel`.
+
+### Step 6 — policy summary helper
+
+- [ ] Implement `policy_summary(policy, max_lines, max_cols)`.
+- [ ] Output is deterministic (same input → same lines).
+- [ ] No lines consisting solely of closing parentheses.
+
+### Tests
+
+- [ ] `parse_supported_or_d_policy_ok`
+- [ ] `parse_rejects_non_wsh_wrapper`
+- [ ] `parse_rejects_unsupported_node_types`
+- [ ] `branch_extraction_for_or_d_multi_and_older`
+- [ ] `policy_summary_is_deterministic`
+- [ ] `parse_sortedmulti_or_d_policy_ok`
+- [ ] `noncanonical_descriptor_rejected`
+- [ ] Host-only: long descriptor line-wrap behavior test.
+
+---
+
 ## Tests
 
 Add tests in `wallet/src/miniscript_policy.rs` (or `lib.rs` test module):
@@ -171,11 +227,24 @@ Include host-only tests for long descriptors to measure output line wrapping beh
 
 ## Acceptance criteria
 
-- A strict descriptor subset is codified and tested.
-- Descriptor and witness script can be analyzed into one normalized `PolicyModel`.
-- Branch/key/timelock metadata is available for next milestones.
-- Unsupported descriptors fail closed with precise errors.
-- All new modules compile `no_std` (verify with `just check-embedded`).
-- `cargo fmt --all` and `cargo clippy` clean.
-- `just size` run; any BSS or heap growth documented.
-- `just test` passes.
+- [ ] A strict descriptor subset is codified and tested.
+- [ ] Descriptor and witness script can be analyzed into one normalized `PolicyModel`.
+- [ ] Branch/key/timelock metadata is available for next milestones.
+- [ ] Unsupported descriptors fail closed with precise errors.
+- [ ] All new modules compile `no_std` (verify with `just check-embedded`).
+- [ ] `cargo fmt --all` and `cargo clippy` clean.
+- [ ] `just size` run; BSS or heap growth documented here: <!-- delta: -->
+- [ ] `just test` passes.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Tick every finished item in the "Implementation checklist" and "Acceptance criteria" sections above as work is committed.
+2. Run `just size` and fill in the delta in the acceptance criteria line before marking that item done.
+3. Update `docs/plans/miniscript/0090-implementation-checklist.md` in the same commit that completes the relevant work — tick every item that is now done, including tests and exit criteria.
+4. If implementation differs from this plan, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+5. Do not widen the `pub` surface of internal helpers unless this plan explicitly requires it.
+6. All new code in `wallet/` and `ui/` must compile `no_std`; verify with `just check-embedded` before marking complete.

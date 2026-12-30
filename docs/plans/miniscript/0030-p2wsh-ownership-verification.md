@@ -152,12 +152,64 @@ Each test fixture must be minimal and deterministic.
 
 ---
 
+## Implementation checklist
+
+### Module setup
+
+- [ ] Create `wallet/src/miniscript_ownership.rs`.
+- [ ] Define `InputOwnership`, `OwnedKeyMatch` types.
+- [ ] Export `verify_input_ownership` via `wallet/src/lib.rs`.
+
+### Verification algorithm
+
+- [ ] Extract prevout (`witness_utxo` preferred, fallback `non_witness_utxo`); return `MissingPrevout` if unavailable.
+- [ ] Extract `witness_script` from PSBT input; treat missing as not-signable for P2WSH.
+- [ ] Compute `sha256(witness_script)` and require exact match to prevout `script_pubkey`.
+- [ ] Parse witness script via `analyze_witness_script` (0020) and compare policy to wallet descriptor.
+- [ ] For each policy key: match PSBT origin fingerprint to wallet master fingerprint.
+- [ ] Re-derive child pubkey from seed/passphrase using PSBT-supplied path.
+- [ ] Require exact pubkey equality with key in script.
+- [ ] Record owned keys; if none owned, skip input (not an error).
+- [ ] Record `txin.sequence` for planner consumption (0040).
+
+### Data model additions
+
+- [ ] Add `ReviewWarning` variants: `ScriptHashMismatch`, `MissingWitnessScript`, `KeyOriginMismatch`, `PolicyUnsupported`.
+- [ ] Add `WalletError` variants: `ScriptHashMismatch`, `OwnershipMismatch`.
+- [ ] Wire new warnings into `wallet/src/review.rs`.
+- [ ] Integrate ownership checks into review/sign preconditions in `wallet/src/sign.rs`.
+
+### Tests
+
+- [ ] `p2wsh_hash_matches_prevout_ok`
+- [ ] `p2wsh_hash_mismatch_rejected`
+- [ ] `missing_witness_script_warns_or_rejects`
+- [ ] `wrong_fingerprint_rejected`
+- [ ] `wrong_derivation_path_rejected`
+- [ ] `derived_pubkey_mismatch_rejected`
+- [ ] `foreign_input_is_skipped_not_signed`
+
+---
+
 ## Acceptance criteria
 
-- P2WSH script hash commitment is enforced before signing.
-- Ownership checks are seed-derived and exact-key matched.
-- Rich ownership diagnostics are available to review/sign stages.
-- Negative tests cover script hash/path/fingerprint/pubkey mismatch cases.
-- **`ReviewWarning` rendering gate**: new warning variants added in this milestone must be rendered by the UI before merging, or this milestone must explicitly coordinate with 0060 to activate rendering simultaneously (see `0000-roadmap.md` global constraints, `ReviewWarning` rendering gap).
-- `cargo fmt --all` and `cargo clippy` clean.
-- `just test` passes.
+- [ ] P2WSH script hash commitment is enforced before signing.
+- [ ] Ownership checks are seed-derived and exact-key matched.
+- [ ] Rich ownership diagnostics are available to review/sign stages.
+- [ ] Negative tests cover script hash/path/fingerprint/pubkey mismatch cases.
+- [ ] **`ReviewWarning` rendering gate**: new warning variants added in this milestone must be rendered by the UI before merging, or this milestone must explicitly coordinate with 0060 to activate rendering simultaneously (see `0000-roadmap.md` global constraints, `ReviewWarning` rendering gap).
+- [ ] `cargo fmt --all` and `cargo clippy` clean.
+- [ ] `just test` passes.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Tick every finished item in the "Implementation checklist" and "Acceptance criteria" sections above as work is committed.
+2. Run `just size` and document delta if any new types meaningfully grow BSS.
+3. Update `docs/plans/miniscript/0090-implementation-checklist.md` in the same commit that completes the relevant work — tick every item that is now done, including tests and exit criteria.
+4. If implementation differs from this plan, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+5. Do not widen the `pub` surface of internal helpers unless this plan explicitly requires it.
+6. All new code in `wallet/` must compile `no_std`; verify with `just check-embedded` before marking complete.

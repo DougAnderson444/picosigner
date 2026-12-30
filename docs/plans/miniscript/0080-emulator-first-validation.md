@@ -134,6 +134,51 @@ Commands:
 
 ---
 
+## Implementation checklist
+
+### Prerequisites
+
+- [ ] `0010`–`0060` implemented (or sufficient for end-to-end UI/sign path).
+- [ ] Happy-path keyC miniscript PSBT fixture available.
+- [ ] At least one failure fixture available (`older` mismatch or script-hash mismatch).
+- [ ] Emulator build dependencies installed (`libsdl2-dev`).
+
+### Fixture placement
+
+- [ ] `emulator/fixtures/miniscript-keyc-happy.psbt` present.
+- [ ] `emulator/fixtures/miniscript-older-mismatch.psbt` present.
+- [ ] `emulator/fixtures/miniscript-script-hash-mismatch.psbt` present.
+
+### Manual validation steps (tick when confirmed)
+
+- [ ] Step 1: clean deterministic state; wallet loaded with fixture-matching key origins.
+- [ ] Step 2: happy-path review flow — all required pages appear in sequence; signing gated until all pages seen; hold-to-sign succeeds.
+- [ ] Step 3: signed output verified on host (partial sig count, key, signature verification).
+- [ ] Step 4: `older` mismatch fixture — warning/rejection confirmed; no new signatures.
+- [ ] Step 5: script-hash mismatch fixture — rejection confirmed before signing; output unsigned.
+
+### Scene coverage
+
+- [ ] Deterministic scenes added for miniscript review pages in `emulator/src/scenes.rs`.
+- [ ] Deterministic scenes added for rejection/warning pages.
+- [ ] `just test` passes (scenes deterministic).
+- [ ] `just bless` run only for intentional final UI; diffs reviewed before commit.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Tick every finished item in the "Implementation checklist" and "Emulator-specific acceptance checklist" above as each step is confirmed.
+2. Update `docs/plans/miniscript/0090-implementation-checklist.md` when the emulator validation phase is complete.
+3. If behaviour diverges from expectations, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** before continuing.
+4. Load fixtures only from `emulator/fixtures/`; never depend on the gitignored `emulator/input.psbt` in test code.
+5. Run `just bless` only after deliberately deciding a visual change is correct — review the pixel diff before committing.
+6. Never print full PSBT, signatures, or private key material in diagnostics.
+
+---
+
 ## Debugging notes (emulator loop)
 
 If behavior diverges:

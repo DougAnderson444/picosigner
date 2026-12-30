@@ -124,12 +124,37 @@ Recommended execution order:
 
 All must be true:
 
-- Supported miniscript P2WSH descriptors can be imported and persisted.
-- Owned keys are matched via origin/path/key verification.
-- Witness script hash commitment is enforced.
-- Branch selection/satisfaction is deterministic and reject-on-ambiguity.
-- Review shows policy/branch/keys/timelock before approval.
-- P2WSH change detection works for descriptor wallets.
-- Full negative/positive fixture matrix passes.
-- `just test` passes; any golden updates reviewed deliberately.
+- [ ] Supported miniscript P2WSH descriptors can be imported and persisted.
+- [ ] Owned keys are matched via origin/path/key verification.
+- [ ] Witness script hash commitment is enforced.
+- [ ] Branch selection/satisfaction is deterministic and reject-on-ambiguity.
+- [ ] Review shows policy/branch/keys/timelock before approval.
+- [ ] P2WSH change detection works for descriptor wallets.
+- [ ] Full negative/positive fixture matrix passes.
+- [ ] `just test` passes; any golden updates reviewed deliberately.
+
+---
+
+## Agent execution rules (program-level)
+
+These apply before starting any milestone and throughout the program:
+
+1. **Read the relevant microplan in full before writing any code.** Each plan in this folder has an "Implementation checklist" and "Agent execution rules" section — follow them.
+2. **Execute milestones in order**: `0010` → `0020` → `0030` → `0040` → `0050` → `0060` → emulator validation (`0080`) → hardening (`0070`). Do not start a milestone until its predecessor's acceptance criteria are all checked.
+3. **After every commit**, update checkboxes in both the active microplan and `0090-implementation-checklist.md`. Do not leave completed items unchecked in either file.
+4. **Run `just size`** at every size-gate noted in the microplan and record the delta in the plan before marking that item done.
+5. **Plan drift**: if your implementation differs from the microplan spec, add a `> Plan drift: <reason>` blockquote in the relevant section of **that microplan file** in the same commit.
+6. **Never merge a phase** unless its exit criteria in `0090` are fully checked.
+7. **`just test` must pass** before any PR is considered ready.
+8. **Security non-negotiables** (from `docs/security.md` and global constraints above):
+   - Never log or transmit entropy, mnemonics, seeds, xprvs, full PSBTs, or signatures.
+   - Preserve the review→sign digest binding — do not alter the digest recheck path.
+   - New `ReviewWarning` variants must be rendered; never leave silently-discarded variants.
+   - `no_std` compatibility in `wallet/` and `ui/` must be verified with `just check-embedded`.
+9. **Stop-the-line conditions** (from `0090`): if any are true, stop and fix before continuing:
+   - A warning path allows signing anyway under strict policy.
+   - A branch-selection ambiguity is auto-resolved silently.
+   - Script-hash commitment is bypassable.
+   - Existing Taproot/P2WPKH tests regress.
+   - BSS growth indicates a memory regression.
 

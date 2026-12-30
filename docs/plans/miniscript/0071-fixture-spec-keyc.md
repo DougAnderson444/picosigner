@@ -293,7 +293,49 @@ For `0080` manual flow:
 
 ## Acceptance criteria
 
-- All fixture files are reproducible from deterministic generator inputs.
-- Primary fixture exactly matches the keyC descriptor use case.
-- Each fixture has explicit expected branch/outcome metadata.
-- Fixtures are usable by both host tests and emulator workflow.
+- [ ] All fixture files are reproducible from deterministic generator inputs.
+- [ ] Primary fixture exactly matches the keyC descriptor use case.
+- [ ] Each fixture has explicit expected branch/outcome metadata.
+- [ ] Fixtures are usable by both host tests and emulator workflow.
+
+---
+
+## Implementation checklist
+
+### Generator
+
+- [ ] Derive test xpubs/children from fixed seeds (committed in generator source).
+- [ ] Build canonical descriptor string with correct checksum.
+- [ ] Build unsigned tx + prevouts deterministically.
+- [ ] Populate PSBT maps: `witness_utxo`, `witness_script`, `bip32_derivation`, sighash where needed.
+- [ ] Input sequence set explicitly for all fixtures (never implicit default).
+- [ ] Emit all 8 fixture `.psbt` files with stable names.
+- [ ] Emit manifest (`.json` or `.md`) with per-fixture: name, network, descriptor, input_index, expected_outcome, expected_branch, expected_warning_or_error, expected_partial_sig_pubkeys.
+
+### Fixture files
+
+- [ ] `miniscript_keyc_happy.psbt` — keyC+older branch, sequence satisfies `older(4320)`.
+- [ ] `miniscript_older_mismatch.psbt`
+- [ ] `miniscript_wrong_script_hash.psbt`
+- [ ] `miniscript_wrong_origin.psbt`
+- [ ] `miniscript_wrong_derivation.psbt`
+- [ ] `miniscript_sortedmulti_branch_selected.psbt`
+- [ ] `miniscript_ambiguous_branch.psbt`
+- [ ] `miniscript_unsupported_feature.psbt`
+
+### Emulator copies
+
+- [ ] All relevant fixtures copied to `emulator/fixtures/` with stable names.
+- [ ] Manifest entries include emulator-specific mapping (seed/passphrase/network for manual flow).
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Tick every finished item in the "Implementation checklist" and "Acceptance criteria" sections above as work is committed.
+2. Update `docs/plans/miniscript/0090-implementation-checklist.md` when the fixture matrix is complete.
+3. If generated fixture values differ from this spec (e.g., descriptor canonical form changes), add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+4. Never use real key material in fixtures; all seeds must be synthetic constants committed in the generator source.
+5. Generated `.psbt` binaries in `emulator/fixtures/` must be byte-for-byte reproducible from the committed generator.

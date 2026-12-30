@@ -134,12 +134,63 @@ Consensus cross-check test:
 
 ---
 
+## Implementation checklist
+
+### Signing path integration (`wallet/src/sign.rs`)
+
+- [ ] Add P2WSH miniscript branch after existing legacy and taproot paths — do not regress either.
+- [ ] Gate on `WalletPolicyKind::Custom` + P2WSH prevout shape.
+- [ ] Call `verify_input_ownership` (0030); hard error on owned+invalid.
+- [ ] Call `plan_satisfaction` (0040); skip unowned inputs cleanly.
+- [ ] Compute BIP143 segwit v0 sighash using witness script as scriptCode.
+- [ ] Enforce `SIGHASH_ALL`; reject any other ECDSA sighash type with `UnsafeSighash`.
+- [ ] Sign each required owned key.
+- [ ] Self-check: verify each signature against derived pubkey + sighash before inserting.
+- [ ] Insert into PSBT `partial_sigs` keyed by compressed pubkey; append sighash byte.
+- [ ] Conflict policy: reject silently differing existing signature under same key.
+
+### Failure policy
+
+- [ ] owned + signable + policy satisfied → sign.
+- [ ] owned + policy invalid/mismatch → hard error.
+- [ ] not owned → skip.
+- [ ] no inputs signed but candidate should have been owned → return error.
+- [ ] all candidates foreign → return unchanged PSBT (document and test).
+
+### Tests
+
+- [ ] `signs_keyc_branch_with_older_satisfied`
+- [ ] `rejects_keyc_branch_when_older_unsatisfied`
+- [ ] `rejects_on_script_hash_mismatch`
+- [ ] `rejects_on_wrong_origin_or_path`
+- [ ] `rejects_on_unsupported_sighash`
+- [ ] `partial_sigs_contains_expected_pubkey_signature`
+- [ ] `ecdsa_signature_self_check_passes`
+- [ ] `foreign_p2wsh_input_not_signed`
+- [ ] Consensus cross-check test (reconstruct + verify witness evaluation).
+- [ ] Regression: existing taproot and P2WPKH signing tests still green.
+
+---
+
 ## Acceptance criteria
 
-- Supported miniscript P2WSH inputs can be signed via partial signatures.
-- Unsupported/unsafe conditions fail closed.
-- Existing taproot/legacy signing tests remain green.
-- New signing fixtures pass.
-- `cargo fmt --all` and `cargo clippy` clean.
-- `just size` run and delta documented (sighash + signing paths may touch heap).
-- `just test` passes.
+- [ ] Supported miniscript P2WSH inputs can be signed via partial signatures.
+- [ ] Unsupported/unsafe conditions fail closed.
+- [ ] Existing taproot/legacy signing tests remain green.
+- [ ] New signing fixtures pass.
+- [ ] `cargo fmt --all` and `cargo clippy` clean.
+- [ ] `just size` run and delta documented here: <!-- delta: -->
+- [ ] `just test` passes.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Tick every finished item in the "Implementation checklist" and "Acceptance criteria" sections above as work is committed.
+2. Run `just size` and fill in the delta in the acceptance criteria line before marking that item done.
+3. Update `docs/plans/miniscript/0090-implementation-checklist.md` in the same commit that completes the relevant work — tick every item that is now done, including tests and exit criteria.
+4. If implementation differs from this plan, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+5. Never sign without the full ownership + planner + sighash pipeline completing successfully.
+6. Never skip the signature self-check step.

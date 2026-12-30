@@ -480,15 +480,106 @@ If any variant cannot be rendered in this milestone, it must be explicitly remov
 
 ---
 
+## Implementation checklist
+
+### Screen registration (do this first)
+
+- [ ] Add all new `Screen` variant(s) to `ui/src/lib.rs` before any drawing or touch code (architecture.md step 1).
+
+### Wallet review model (`wallet/src/lib.rs`, `wallet/src/review.rs`)
+
+- [ ] Add `InputPolicyReview` type with required fields.
+- [ ] Add `policy_summaries: Vec<InputPolicyReview>` to `PsbtReview`.
+- [ ] Add `descriptor_change_outputs: Vec<usize>` to `PsbtReview`.
+- [ ] Populate new fields using modules from 0020–0040.
+- [ ] Add `PolicyUnsupported` warning to `ReviewWarning` if not already present.
+
+### App state (`picosigner/src/app/mod.rs`)
+
+- [ ] Add review pagination fields: current page index, total pages, mode, seen-pages tracking.
+- [ ] Back navigation remains predictable.
+
+### Layout geometry (`picosigner/src/layout.rs`)
+
+- [ ] Add named rects for: policy page body, page-nav touch targets, warning blocks.
+- [ ] No coordinate literals duplicated in `screens.rs` or `touch.rs`.
+
+### Rendering (`picosigner/src/screens.rs`)
+
+- [ ] Render existing recipient/fee summary page (unchanged or extended).
+- [ ] Render per-input policy page: script hash, policy tree lines, branch, keys, `older(n)` + sequence status.
+- [ ] Render change verification summary page.
+- [ ] All new confirmation footers use `draw_footer_action` — no bespoke footer renderer.
+- [ ] Left action area: X (cancel flow) or `<` (prev page). Right action area: checkmark+Confirm (final) or next-page affordance (paging).
+
+### Touch (`picosigner/src/touch.rs`)
+
+- [ ] Add actions for review paging (tap/swipe left-right).
+- [ ] Geometry read from `layout.rs`; no duplicate rect literals.
+
+### Dispatch (`picosigner/src/dispatch.rs`)
+
+- [ ] Handle `ReviewNext`, `ReviewPrev`, `ReviewJumpSummary`, `ReviewJumpPolicy` actions.
+- [ ] `Screen::Sign` only reachable after all required pages seen.
+- [ ] Hold-confirm behavior for final sign unchanged.
+
+### ReviewWarning rendering activation
+
+- [ ] Identify or add render site iterating `review.warnings`.
+- [ ] All existing variants (`UnknownInput`, `UnverifiedChange`, `NetworkMismatch`) produce visible output.
+- [ ] All 0030 variants (`ScriptHashMismatch`, `MissingWitnessScript`, `KeyOriginMismatch`, `PolicyUnsupported`) covered.
+- [ ] Any variant that cannot be rendered is explicitly removed or annotated `#[allow(dead_code)]` with tracking comment.
+
+### P2WSH change detection (`wallet/src/review.rs`)
+
+- [ ] Derive expected P2WSH change scripts from loaded descriptor policy.
+- [ ] Compare output `script_pubkey` to expected change derivations.
+- [ ] Uncertain outputs marked non-change; `UnverifiedChange` warning added.
+- [ ] Never auto-mark uncertain outputs as change.
+
+### Emulator scenes (`emulator/src/scenes.rs`)
+
+- [ ] Add deterministic scene for review policy page.
+- [ ] Add scene for review policy page with timelock requirement.
+- [ ] Add scene for review warning page (unsupported/ambiguous policy).
+- [ ] Add scene for change-verification page.
+- [ ] All scenes load fixtures from `emulator/fixtures/` only — never from gitignored `emulator/input.psbt`.
+- [ ] Two-render determinism passes (`just test`).
+- [ ] `just bless` run only for intentional visual changes; diffs reviewed manually.
+
+### Tests
+
+- [ ] Wallet review model: new fields and warning propagation tests.
+- [ ] App dispatch: sign blocked until all required pages reviewed.
+- [ ] Touch/action: page navigation tests.
+- [ ] Golden images updated and green.
+
+---
+
 ## Acceptance criteria
 
-- User can inspect miniscript branch/key/timelock context before signing.
-- Review gating requires policy pages traversal before sign hold.
-- P2WSH change outputs can be verified when derivable; uncertain outputs are not treated as change.
-- `ReviewWarning` rendering path is live; no defined variant is silently discarded.
-- New scenes/goldens cover review UX and pass the two-render determinism check.
-- `ui/src/lib.rs` Screen enum updated with all new variants.
-- All new draw/touch code uses `layout.rs` geometry; no coordinate literals duplicated between `screens.rs` and `touch.rs`.
-- `draw_footer_action` primitive used for all new footers; no bespoke footer renderer added.
-- `cargo fmt --all` and `cargo clippy` clean.
-- `just test` passes.
+- [ ] User can inspect miniscript branch/key/timelock context before signing.
+- [ ] Review gating requires policy pages traversal before sign hold.
+- [ ] P2WSH change outputs verified when derivable; uncertain outputs not treated as change.
+- [ ] `ReviewWarning` rendering path is live; no defined variant is silently discarded.
+- [ ] New scenes/goldens cover review UX and pass two-render determinism check.
+- [ ] `ui/src/lib.rs` Screen enum updated with all new variants.
+- [ ] All new draw/touch code uses `layout.rs` geometry; no coordinate literals duplicated.
+- [ ] `draw_footer_action` primitive used for all new footers; no bespoke footer renderer added.
+- [ ] `cargo fmt --all` and `cargo clippy` clean.
+- [ ] `just test` passes.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Add `Screen` variants to `ui/src/lib.rs` **before** writing any draw or touch code.
+2. Tick every finished item in the “Implementation checklist” and “Acceptance criteria” sections above as work is committed.
+3. Run `just size` and document delta if BSS changes materially.
+4. Update `docs/plans/miniscript/0090-implementation-checklist.md` in the same commit that completes the relevant work — tick every item that is now done, including tests and exit criteria.
+5. If implementation differs from this plan, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+6. Run `just bless` only after deliberately deciding a visual change is correct; review the diff before committing golden updates.
+7. No duplicate coordinate literals between `screens.rs` and `touch.rs`; all geometry in `layout.rs`.
+8. `draw_footer_action` for every new footer — no bespoke renderer.
