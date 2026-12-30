@@ -1,0 +1,157 @@
+# 0040 — Miniscript satisfaction planner (deterministic branch selection)
+
+## Objective
+
+Given a verified P2WSH miniscript input and owned keys, compute exactly one acceptable satisfaction plan (or reject), including timelock requirements and witness skeleton.
+
+This planner is the bridge between policy parsing (0020/0030) and actual ECDSA signing (0050).
+
+---
+
+## Why this milestone exists
+
+PSBT alone is not enough to safely infer which miniscript branch should be satisfied.
+
+The signer must compute satisfaction intent itself to prevent:
+
+- ambiguous branch interpretation,
+- malformed witness construction,
+- signing for unexpected policy paths.
+
+---
+
+## New module
+
+Create `wallet/src/miniscript_satisfy.rs`.
+
+### Core API
+
+```text
+plan_satisfaction(
+  policy: &PolicyModel,
+  ownership: &InputOwnership,
+  txin_sequence: Sequence,
+) -> Result<SatisfactionPlan, WalletError>
+```
+
+`SatisfactionPlan` minimum fields:
+
+- `selected_branch_id: u8`
+- `required_keys: Vec<KeyRef>`
+- `sighash_keys: Vec<KeyRef>` // keys we will actually sign with
+- `required_sequence_min: Option<u32>`
+- `sequence_satisfied: bool`
+- `witness_template: Vec<WitnessItemTemplate>`
+
+`WitnessItemTemplate` enum example:
+
+- `Signature(KeyRef)`
+- `PushTrue`
+- `PushFalse`
+- `Script`
+- `Placeholder` (only if needed internally)
+
+---
+
+## Deterministic branch selection policy
+
+Define strict selection precedence for v1:
+
+1. Enumerate satisfiable branches from `PolicyModel`.
+2. Filter branches where:
+   - required keys are subset of owned keys,
+   - `older(n)` requirement is met by sequence semantics.
+3. If 0 branches -> `PolicyRejected`.
+4. If 1 branch -> select it.
+5. If >1 branches -> reject with `AmbiguousSatisfaction` (new error).
+   - Do **not** pick “first” silently.
+
+Future optimization can allow user branch choice, but v1 must be deterministic and fail-closed.
+
+---
+
+## Relative timelock enforcement (`older(n)`)
+
+Implement BIP68-consistent checks for subset used:
+
+- Ensure transaction version/sequence semantics are compatible.
+- Reject if sequence disables relative locktime.
+- Compare required `n` with input sequence units/flags as applicable.
+
+For this milestone, support numeric `older(n)` as used in target descriptor.
+
+Edge cases to handle explicitly:
+
+- sequence final / disabled flag set,
+- unit mismatch (time-based vs block-based flags),
+- required value greater than sequence masked value.
+
+---
+
+## Witness shape generation
+
+For each supported branch type produce witness skeleton ordering exactly as consensus expects.
+
+For target example (`or_d(multi(2,A,B),and_v(v:pk(C),older(4320)))`):
+
+- Multi branch skeleton: `sigA sigB <script>` plus required branch booleans as dictated by `or_d` form.
+- `pk+older` branch skeleton: `sigC <branch discriminator(s)> <script>`.
+
+Implementation strategy:
+
+- Keep miniscript-driven transformation rules in one table/match.
+- Add invariant tests for witness item ordering.
+
+---
+
+## Integration points
+
+### `wallet/src/review.rs`
+
+Expose planned branch metadata in review object:
+
+- selected branch ID (if determinable pre-sign),
+- required keys count/identifiers,
+- timelock requirement and status.
+
+If ambiguous or unsatisfied, add warning(s).
+
+### `wallet/src/sign.rs`
+
+Consume `SatisfactionPlan` to know:
+
+- which key(s) to sign with,
+- expected witness placement.
+
+---
+
+## Tests
+
+Add planner tests:
+
+1. `single_satisfiable_branch_selected`
+2. `no_satisfiable_branch_rejected`
+3. `multiple_satisfiable_branches_rejected_as_ambiguous`
+4. `older_sequence_satisfied_accepts`
+5. `older_sequence_mismatch_rejects`
+6. `witness_template_for_target_or_d_shape_is_stable`
+
+Use small fixtures with hand-checkable expectations.
+
+---
+
+## Security notes
+
+- Never infer branch from partial existing witness stack supplied by coordinator.
+- Never silently choose between multiple valid branches.
+- Never proceed if timelock constraints are not proven satisfied.
+
+---
+
+## Acceptance criteria
+
+- Planner emits deterministic single-branch plans or fail-closed errors.
+- `older(n)` requirements are validated against sequence.
+- Witness template generation exists for supported subset.
+- Review/sign layers can consume planner output.
+- `just test` passes.

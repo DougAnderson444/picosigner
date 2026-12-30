@@ -1,0 +1,117 @@
+# Miniscript support microplans: master roadmap
+
+This folder decomposes `docs/plans/miniscript.md` into small, ordered implementation plans.
+
+Read and execute in order. Each file has precise scope, architecture targets, test matrix, and acceptance criteria.
+
+---
+
+## External workflow reference (Krux)
+
+When shaping review-screen content/order for miniscript flows, use Krux as **workflow inspiration only**:
+
+- repository: `/home/doug/code/clones/krux`
+- relevant files observed:
+  - `src/krux/pages/home_pages/home.py` (`sign_psbt`, pre/post warnings, review sequencing)
+  - `src/krux/pages/home_pages/wallet_descriptor.py` (descriptor/key-policy display)
+  - simulator sequences such as:
+    - `simulator/sequences/sign-psbt.txt`
+    - `simulator/sequences/wallet-descriptor-wsh.txt`
+
+Important adaptation rule:
+
+- Keep Krux’s *content intent and ordering* (what user sees before signing),
+- but implement as PicoSigner touch UI per `docs/ui-guide.md` and `layout.rs` conventions.
+
+---
+
+## Why this sequence
+
+The gaps are coupled. Safe delivery requires:
+
+1. Wallet descriptor model foundation.
+2. P2WSH ownership/hash verification.
+3. Miniscript branch-satisfaction planner.
+4. P2WSH ECDSA signing integration.
+5. Review model + UI for script semantics.
+6. P2WSH change detection.
+7. Exhaustive fixtures/hardening.
+
+---
+
+## Global constraints (apply to every plan)
+
+- Respect crate boundaries in `docs/architecture.md`.
+- Keep security invariants in `docs/security.md`:
+  - no secret logging/exfiltration,
+  - preserve review→sign digest binding.
+- Validation must match `docs/testing.md`:
+  - final target is `just test` passing.
+- Watch memory:
+  - no new full-screen buffers,
+  - heap impact of miniscript parsing/satisfaction must be measured,
+  - run `just size` when relevant.
+
+---
+
+## Code layout targets
+
+### Wallet crate
+
+Add modules progressively:
+
+- `wallet/src/miniscript_policy.rs`
+- `wallet/src/miniscript_ownership.rs`
+- `wallet/src/miniscript_satisfy.rs`
+
+Extend:
+
+- `wallet/src/descriptor.rs`
+- `wallet/src/review.rs`
+- `wallet/src/sign.rs`
+- `wallet/src/lib.rs`
+
+### App/UI crate
+
+- `picosigner/src/app/mod.rs`
+- `picosigner/src/layout.rs`
+- `picosigner/src/screens.rs`
+- `picosigner/src/touch.rs`
+- `picosigner/src/dispatch.rs`
+
+### Emulator
+
+- `emulator/src/scenes.rs`
+- `emulator/fixtures/` (new miniscript PSBT fixtures)
+
+### Board/storage
+
+- `rp2350-2inch-bsc/src/lib.rs` if descriptor storage cap must change.
+
+---
+
+## Milestones in this folder
+
+- `0010-descriptor-wallet-model.md`
+- `0020-descriptor-subset-and-policy-parser.md`
+- `0030-p2wsh-ownership-verification.md`
+- `0040-miniscript-satisfaction-planner.md`
+- `0050-p2wsh-signing-integration.md`
+- `0060-review-ui-and-change-detection.md`
+- `0070-test-fixtures-and-rollout.md`
+
+---
+
+## Definition of done for full miniscript support
+
+All must be true:
+
+- Supported miniscript P2WSH descriptors can be imported and persisted.
+- Owned keys are matched via origin/path/key verification.
+- Witness script hash commitment is enforced.
+- Branch selection/satisfaction is deterministic and reject-on-ambiguity.
+- Review shows policy/branch/keys/timelock before approval.
+- P2WSH change detection works for descriptor wallets.
+- Full negative/positive fixture matrix passes.
+- `just test` passes; any golden updates reviewed deliberately.
+
