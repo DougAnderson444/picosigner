@@ -28,6 +28,7 @@ Initial allowlist (chosen to close the exact gap in `docs/plans/miniscript.md`):
 - Node patterns:
   - `pk(key)`
   - `multi(k, keys...)`
+  - `sortedmulti(k, keys...)`
   - `older(n)`
   - wrappers needed for canonical form:
     - `v:pk(...)`
@@ -81,13 +82,13 @@ For review UX and deterministic signing, create branch records:
 - `required_older: Option<u32>`
 - `witness_shape: WitnessShapeTemplate`
 
-For descriptor:
+For descriptor (primary target use case):
 
-- `wsh(or_d(multi(2,A,B),and_v(v:pk(C),older(4320))))`
+- `wsh(or_d(sortedmulti(2,A,B,C),and_v(v:pk(C),older(4320))))`
 
 minimum branch output should include two branches:
 
-1. `multi(2,A,B)` (2 sigs, no relative timelock)
+1. `sortedmulti(2,A,B,C)` (2 sigs from the sorted keyset, no relative timelock)
 2. `pk(C)+older(4320)` (1 sig C + relative timelock)
 
 ---
@@ -153,7 +154,8 @@ Add tests in `wallet/src/miniscript_policy.rs` (or `lib.rs` test module):
 3. `parse_rejects_unsupported_node_types`
 4. `branch_extraction_for_or_d_multi_and_older`
 5. `policy_summary_is_deterministic`
-6. `noncanonical_descriptor_rejected`
+6. `parse_sortedmulti_or_d_policy_ok`
+7. `noncanonical_descriptor_rejected`
 
 Include host-only tests for long descriptors to measure output line wrapping behavior.
 

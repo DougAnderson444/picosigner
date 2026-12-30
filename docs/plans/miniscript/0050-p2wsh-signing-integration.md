@@ -108,6 +108,8 @@ Global:
 Add signing tests with deterministic fixtures:
 
 1. `signs_keyc_branch_with_older_satisfied`
+   - exact descriptor under test: `wsh(or_d(sortedmulti(2,A,B,C),and_v(v:pk(C),older(4320))))`
+   - fixture should be constructed so keyC branch is the only satisfiable branch for this signer context
 2. `rejects_keyc_branch_when_older_unsatisfied`
 3. `rejects_on_script_hash_mismatch`
 4. `rejects_on_wrong_origin_or_path`

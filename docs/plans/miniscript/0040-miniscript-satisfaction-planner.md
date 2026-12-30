@@ -92,9 +92,9 @@ Edge cases to handle explicitly:
 
 For each supported branch type produce witness skeleton ordering exactly as consensus expects.
 
-For target example (`or_d(multi(2,A,B),and_v(v:pk(C),older(4320)))`):
+For target example (`or_d(sortedmulti(2,A,B,C),and_v(v:pk(C),older(4320)))`):
 
-- Multi branch skeleton: `sigA sigB <script>` plus required branch booleans as dictated by `or_d` form.
+- Sortedmulti branch skeleton: `sigX sigY <script>` (where `X,Y` are the selected 2-of-3 signer keys) plus required branch booleans as dictated by `or_d` form.
 - `pk+older` branch skeleton: `sigC <branch discriminator(s)> <script>`.
 
 Implementation strategy:
@@ -134,7 +134,7 @@ Add planner tests:
 3. `multiple_satisfiable_branches_rejected_as_ambiguous`
 4. `older_sequence_satisfied_accepts`
 5. `older_sequence_mismatch_rejects`
-6. `witness_template_for_target_or_d_shape_is_stable`
+6. `witness_template_for_target_sortedmulti_or_d_shape_is_stable`
 
 Use small fixtures with hand-checkable expectations.
 

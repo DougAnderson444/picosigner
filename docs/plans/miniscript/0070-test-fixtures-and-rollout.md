@@ -13,14 +13,17 @@ This milestone ensures the prior implementation milestones are provably correct 
 Create deterministic fixture set (prefer host-side generation scripts committed alongside static fixtures):
 
 1. `miniscript_keyc_happy.psbt`
-   - descriptor: `wsh(or_d(multi(2,A,B),and_v(v:pk(C),older(4320))))`
+   - descriptor: `wsh(or_d(sortedmulti(2,A,B,C),and_v(v:pk(C),older(4320))))`
    - satisfiable keyC branch, sequence meets requirement.
+   - primary feature acceptance fixture for this project milestone.
 2. `miniscript_wrong_script_hash.psbt`
 3. `miniscript_wrong_origin.psbt`
 4. `miniscript_wrong_derivation.psbt`
 5. `miniscript_older_mismatch.psbt`
-6. `miniscript_alt_branch_selected.psbt`
+6. `miniscript_sortedmulti_branch_selected.psbt`
+   - same descriptor, but fixture conditions make sortedmulti branch satisfiable/selected.
 7. `miniscript_ambiguous_branch.psbt`
+   - same descriptor, fixture conditions make both branches satisfiable to verify ambiguity rejection policy.
 8. `miniscript_unsupported_feature.psbt`
 
 Place runtime review fixture(s) under:

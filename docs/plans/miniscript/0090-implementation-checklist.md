@@ -293,6 +293,29 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
+## Phase 6.5 — Emulator-first validation gate (`0080`)
+
+### Core code/tasks
+
+- [ ] Prepare deterministic emulator fixtures for miniscript happy + negative cases.
+- [ ] Verify manual emulator review/sign flow using `0080` sequence.
+- [ ] Confirm signed output file contains expected miniscript partial signatures.
+- [ ] Confirm negative fixtures are rejected and remain unsigned.
+- [ ] Add/verify emulator scenes for miniscript review + warning pages.
+
+### Validation commands
+
+- [ ] `just emulate` (interactive manual flow)
+- [ ] `just test` (scene/golden integration checks)
+
+### Exit criteria
+
+- [ ] Emulator can exercise full miniscript review/sign happy path.
+- [ ] Emulator rejects timelock/hash mismatch negatives as expected.
+- [ ] Scene coverage exists for new review/warning screens.
+
+---
+
 ## Phase 7 — Fixture matrix + final hardening (`0070`)
 
 ### Core code/tasks

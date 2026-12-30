@@ -102,6 +102,13 @@ Extend:
 - `0050-p2wsh-signing-integration.md`
 - `0060-review-ui-and-change-detection.md`
 - `0070-test-fixtures-and-rollout.md`
+- `0080-emulator-first-validation.md`
+
+Recommended execution order:
+
+- implement `0010` → `0060`,
+- perform emulator-first validation using `0080`,
+- complete hardening/matrix closure in `0070`.
 
 ---
 
