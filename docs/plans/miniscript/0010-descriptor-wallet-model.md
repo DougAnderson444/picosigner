@@ -186,19 +186,83 @@ Add one integration-style app test (in `picosigner/src/app/mod.rs` tests):
 
 ## Commit slicing
 
-1. **Commit A**: type additions + error variants + dead-code-free scaffolding.
-2. **Commit B**: parser + canonicalization + tests.
-3. **Commit C**: cache restore support + app plumbing.
-4. **Commit D**: optional descriptor-byte-limit adjustment.
+- [ ] **Commit A**: type additions + error variants + dead-code-free scaffolding.
+- [ ] **Commit B**: parser + canonicalization + tests.
+- [ ] **Commit C**: cache restore support + app plumbing.
+- [ ] **Commit D**: optional descriptor-byte-limit adjustment.
+
+---
+
+## Implementation checklist
+
+### Architecture changes
+
+- [ ] Add `WalletPolicyKind` enum (`Legacy` / `Custom` variants) to `wallet/src/lib.rs`.
+- [ ] Add `LegacyPolicy` struct (`kind`, `account_type`).
+- [ ] Add `CustomDescriptorPolicy` struct (`descriptor: String`, `fingerprint: [u8; 4]`).
+- [ ] Add `policy_kind: WalletPolicyKind` field to `WalletSession`.
+- [ ] Add `policy_kind()` accessor.
+- [ ] Add `account_type_opt()` accessor (returns `None` for custom policies).
+- [ ] Add new `WalletError` variants: `UnsupportedDescriptor`, `UnsupportedDescriptorFeature`, `DescriptorCanonicalization`, `DescriptorOwnershipAmbiguous`.
+- [ ] Do **not** repurpose existing `WalletError::Descriptor`.
+
+### Parser / canonicalization (`wallet/src/descriptor.rs`)
+
+- [ ] Add `parse_custom_descriptor_for_cache(descriptor, network)`.
+- [ ] Require checksum (`raw#checksum`) — reject if absent.
+- [ ] Verify checksum using existing `descriptor_checksum` helper.
+- [ ] Parse descriptor into miniscript AST.
+- [ ] Re-serialize to canonical string.
+- [ ] Recompute checksum and require full-string equality with supplied input (reject non-canonical variants).
+- [ ] Accept only `wsh(...)` at top level; reject `sh(wsh(...))`, `tr(...)`, bare scripts.
+- [ ] Confirm network compatibility of embedded xpub prefixes.
+- [ ] Extract fingerprints from key origins; return `DescriptorOwnershipAmbiguous` if multiple distinct fingerprints and none is unambiguously "our key".
+
+### Constructor / restore
+
+- [ ] Add `from_custom_descriptor(entropy, network, descriptor, passphrase)`.
+- [ ] Normalize passphrase identically to existing code.
+- [ ] Modify `from_descriptor_cache` / `from_descriptor_cache_with_passphrase`: try legacy parser first, then custom; return `UnsupportedDescriptor` if both fail.
+- [ ] `derive_address()` returns `PolicyRejected` for custom policy (signing deferred to 0060).
+- [ ] `export()` returns stored descriptor + fingerprint for custom policy.
+
+### App / storage integration
+
+- [ ] Confirm cached custom descriptor wallet can boot, load, open export screen, and logout without panic or invalid state transition.
+- [ ] Check `rp2350_2inch_bsc::MAX_DESCRIPTOR_BYTES`; add host test asserting realistic descriptors fit current bound. If not, raise limit minimally and document struct-packing impact.
+
+### Tests
+
+- [ ] `custom_descriptor_cache_roundtrip_ok`
+- [ ] `custom_descriptor_cache_wrong_passphrase_rejected`
+- [ ] `custom_descriptor_cache_mutation_rejected`
+- [ ] `custom_descriptor_checksum_missing_rejected`
+- [ ] `custom_descriptor_noncanonical_string_rejected`
+- [ ] `legacy_cache_roundtrip_unchanged` (regression)
+- [ ] App integration test: load stored custom descriptor cache → `Screen::Home`.
 
 ---
 
 ## Acceptance criteria
 
-- Legacy wallet behavior unchanged.
-- Custom descriptor session round-trips through cache + passphrase validation.
-- Non-canonical or ambiguous custom descriptors rejected.
-- No signing path changes yet.
-- `cargo fmt --all` and `cargo clippy` clean.
-- `just size` run and delta recorded (new types add BSS; document the number).
-- `just test` passes.
+- [ ] Legacy wallet behavior unchanged.
+- [ ] Custom descriptor session round-trips through cache + passphrase validation.
+- [ ] Non-canonical or ambiguous custom descriptors rejected.
+- [ ] No signing path changes yet.
+- [ ] `cargo fmt --all` and `cargo clippy` clean.
+- [ ] `just size` run and BSS delta recorded here: <!-- delta: -->
+- [ ] `just test` passes.
+
+---
+
+## Agent execution rules
+
+When executing this milestone, the agent **must**:
+
+1. Work through commits in the order defined under "Commit slicing" — do not combine into one staged batch.
+2. After completing each commit, tick every finished item in the "Implementation checklist" and "Acceptance criteria" sections above.
+3. Run `just size` and fill in the BSS delta in the acceptance criteria line before marking that item done.
+4. Update `docs/plans/miniscript/0090-implementation-checklist.md` in the same commit that completes the relevant work — tick every item that is now done, including tests and exit criteria. Do not leave completed items unchecked.
+5. If implementation differs from this plan, add a `> Plan drift: <reason>` blockquote in the relevant section of **this file** in the same commit.
+6. Do not widen the `pub` surface of internal helpers unless this plan explicitly requires it.
+7. Do not add duplicate implementations of the same helper (e.g., a `#[cfg(feature = "host")]` pub function and a private test function that do the same thing — share one).

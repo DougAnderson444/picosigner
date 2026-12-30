@@ -58,14 +58,14 @@ Use this file as the PR planning and progress tracker.
 
 ### Core code tasks
 
-- [ ] Add policy model types in `wallet/src/lib.rs`:
-  - [ ] `WalletPolicyKind` (legacy/custom)
-  - [ ] `CustomDescriptorPolicy`
-- [ ] Add new explicit error variants for unsupported/canonicalization cases.
-- [ ] Add custom descriptor constructor path to `WalletSession`.
-- [ ] Extend descriptor cache restore flow to support custom descriptors.
-- [ ] Ensure `export()` works for custom policy.
-- [ ] Ensure legacy constructor/restore behavior remains unchanged.
+- [x] Add policy model types in `wallet/src/lib.rs`:
+  - [x] `WalletPolicyKind` (legacy/custom)
+  - [x] `CustomDescriptorPolicy`
+- [x] Add new explicit error variants for unsupported/canonicalization cases.
+- [x] Add custom descriptor constructor path to `WalletSession`.
+- [x] Extend descriptor cache restore flow to support custom descriptors.
+- [x] Ensure `export()` works for custom policy.
+- [x] Ensure legacy constructor/restore behavior remains unchanged.
 - [x] Ensure app can load persisted custom descriptor wallet state without panic.
 
 ### Size gate
@@ -74,10 +74,13 @@ Use this file as the PR planning and progress tracker.
 
 ### Tests
 
-- [ ] Custom descriptor cache roundtrip test.
-- [ ] Wrong passphrase cache rejection test.
-- [ ] Mutated descriptor cache rejection test.
-- [ ] Legacy cache regression test.
+- [x] Custom descriptor cache roundtrip test.
+- [x] Wrong passphrase cache rejection test.
+- [x] Mutated descriptor cache rejection test.
+- [x] Legacy cache regression test.
+- [x] Checksum-missing rejection test.
+- [x] Non-canonical descriptor rejection test.
+- [x] App integration test: load custom descriptor cache → `Screen::Home`.
 
 ### Suggested PR split
 
@@ -90,8 +93,9 @@ Use this file as the PR planning and progress tracker.
 
 ### Exit criteria
 
-- [ ] All new tests green.
-- [ ] Legacy behavior unchanged.
+- [x] All new tests green.
+- [x] Legacy behavior unchanged.
+- [ ] `just size` run and BSS delta recorded (size gate above).
 
 ---
 
