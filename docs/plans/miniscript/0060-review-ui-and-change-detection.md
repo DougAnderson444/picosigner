@@ -101,6 +101,232 @@ Use Krux for content/order semantics only. Visual implementation must remain nat
 
 ---
 
+## Implementation pseudocode blocks (for direct coding)
+
+These pseudocode blocks are normative for sequence/order and gating behavior.
+
+### 1) Signing review state machine pseudocode
+
+```text
+fn start_signing_flow(psbt_bytes):
+    // Gate 0: descriptor context warning
+    if wallet_policy != singlesig && descriptor_context_missing:
+        show_warning("Descriptor not loaded; some checks unavailable")
+        if user_declines():
+            return Cancelled
+
+    show_loading("Loading…")
+    parsed = parse_psbt(psbt_bytes) ? else return Error
+
+    // Gate 1: post-load warnings in required order
+    if has_path_mismatch(parsed, wallet_context):
+        show_warning(path_mismatch_message(parsed, wallet_context))
+        if user_declines():
+            return Cancelled
+
+    if descriptor_context_missing && wallet_policy != singlesig:
+        show_policy_fallback(parsed)  // concise policy summary from parsed policy
+        if user_declines():
+            return Cancelled
+
+    if fingerprint_metadata_normalized(parsed):
+        show_warning("Fingerprint metadata was incomplete and normalized")
+        if user_declines():
+            return Cancelled
+
+    show_loading("Processing…")
+    review = wallet.review(parsed_bytes) ? else return Error
+
+    // Gate 2: processing warnings in required order
+    if review.has_unverified_input_amounts:
+        show_warning("Unverified input amounts; displayed fee may be understated")
+        if user_declines():
+            return Cancelled
+
+    if review.has_distant_change_index:
+        show_warning(distant_index_message(review))
+        if user_declines():
+            return Cancelled
+
+    if review.fee_percent >= HIGH_FEE_THRESHOLD_PERCENT:
+        show_warning(high_fee_message(review.fee_percent))
+        if user_declines():
+            return Cancelled
+
+    // Build page model before rendering UI sequence
+    pages = build_review_pages(review)
+    app.review_pages = pages
+    app.review_page_index = 0
+    app.review_progress = unseen_for_all_pages(pages)
+    navigate(Screen::Review)
+```
+
+### 2) Review paging + sign gating pseudocode
+
+```text
+fn on_review_next_page():
+    mark_page_seen(app.review_page_index)
+    if app.review_page_index + 1 < app.review_pages.len:
+        app.review_page_index += 1
+    redraw()
+
+fn on_review_prev_page():
+    if app.review_page_index > 0:
+        app.review_page_index -= 1
+    redraw()
+
+fn can_enter_sign_screen():
+    return all_required_pages_seen(app.review_progress)
+
+fn on_sign_tap_or_hold_start():
+    if !can_enter_sign_screen():
+        show_warning("Review all pages before signing")
+        return
+    navigate(Screen::Sign)
+
+fn on_sign_hold_confirmed():
+    // existing strict flow remains:
+    // 1) app mark outputs reviewed
+    // 2) wallet.sign with StrictSigningPolicy
+    // 3) digest recheck in wallet.sign
+    return sign_after_hold()
+```
+
+### 3) Descriptor load/review pseudocode
+
+```text
+fn load_descriptor_context(source):
+    raw = load_descriptor_data(source) ? else return Cancelled
+    show_loading("Processing…")
+
+    parsed = parse_descriptor(raw) ? else return Error
+
+    mismatch = compare_descriptor_requirements_with_wallet(parsed, current_wallet)
+    if mismatch.exists:
+        show_mismatch_delta(
+            policy_from=current_wallet.policy,
+            policy_to=parsed.required_policy,
+            network_from=current_wallet.network,
+            network_to=parsed.required_network,
+            script_from=current_wallet.script_type,
+            script_to=parsed.required_script_type,
+        )
+        if user_declines_change_wallet_context():
+            return Cancelled
+        switched_wallet = rederive_wallet_context_for(parsed.requirements) ? else return Error
+    else:
+        switched_wallet = current_wallet
+
+    if !parsed.can_determine_change_address:
+        show_warning("Could not determine change address")
+        if user_declines():
+            return Cancelled
+
+    descriptor_pages = build_descriptor_attribute_pages(parsed, switched_wallet)
+    show_descriptor_attribute_pages(descriptor_pages)
+    if user_confirms_load():
+        set_wallet_descriptor_context(switched_wallet, parsed)
+        show_success("Descriptor loaded")
+```
+
+### 4) Descriptor attribute page builder pseudocode
+
+```text
+fn build_descriptor_attribute_pages(parsed, wallet_ctx):
+    // Stable key labels based on deterministic order from parser
+    // Example labels: A, B, C
+    pages = []
+
+    for key in parsed.keys:
+        page = new_page()
+        page.add("Key label", key.label)                // A/B/C
+        page.add("Fingerprint", key.fingerprint_or_unknown)
+        page.add("Origin path", key.origin_or_unknown)
+        page.add("Xpub", truncate_for_screen(key.xpub))
+
+        if key.belongs_to(wallet_ctx):
+            page.highlight("Key label")
+            page.highlight("Fingerprint")
+
+        if key.is_unused_tap_internal_key:
+            page.mute("Key label")
+            page.add("Note", "Provably unspendable")
+
+        pages.push(page)
+
+    if parsed.is_miniscript:
+        pages.extend(build_policy_text_pages(parsed.policy_text_lines))
+
+    return paginate(pages)
+```
+
+### 5) Miniscript formatting pseudocode (deterministic)
+
+```text
+fn format_policy_tree(policy_expr, width_cols):
+    tree = parse_into_parenthesis_tree(policy_expr)
+
+    // Rendering rules mirroring plan requirements
+    lines = render_tree_with_indent(tree)
+    lines = merge_closing_paren_only_lines(lines)
+    lines = hard_wrap_each_line(lines, width_cols)
+
+    // Determinism invariants
+    assert(format_policy_tree(policy_expr, width_cols) == lines)
+    assert(no_line_is_only_closing_parens(lines))
+
+    return lines
+```
+
+### 6) P2WSH change classification pseudocode
+
+```text
+fn classify_change_outputs(review_ctx):
+    for (index, output) in review_ctx.outputs:
+        if output.matches_verified_legacy_change():
+            mark_change(index, Verified)
+            continue
+
+        expected = derive_expected_descriptor_change_scripts(
+            descriptor_context=review_ctx.descriptor_context,
+            branch_set=review_ctx.allowed_change_branches,
+            index_window=review_ctx.change_index_window,
+        )
+
+        if output.script_pubkey in expected:
+            mark_change(index, Verified)
+        else:
+            mark_change(index, NotChange)
+            if output.looks_like_wallet_family_but_unproven:
+                add_warning(UnverifiedChange)
+
+    return change_summary
+```
+
+### 7) Dispatch action mapping pseudocode (touch UI)
+
+```text
+HoldAction additions:
+    ReviewNext
+    ReviewPrev
+    ReviewJumpSummary
+    ReviewJumpPolicy(input_index)
+
+action_at(Screen::Review, x, y):
+    if in_next_region(x,y): return ReviewNext
+    if in_prev_region(x,y): return ReviewPrev
+    if swipe_left: return ReviewNext
+    if swipe_right: return ReviewPrev
+    if in_sign_region(x,y): return Sign
+
+dispatch(...):
+    ReviewNext -> on_review_next_page()
+    ReviewPrev -> on_review_prev_page()
+    Sign tap/hold -> only if can_enter_sign_screen()
+```
+
+---
+
 ## Wallet review model extensions
 
 ### `wallet/src/lib.rs`
