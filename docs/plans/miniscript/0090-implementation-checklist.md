@@ -318,6 +318,12 @@ Use this file as the PR planning and progress tracker.
 
 ## Phase 7 — Fixture matrix + final hardening (`0070`)
 
+### Fixture-spec anchor (`0071`)
+
+- [ ] Create/use fixture generator and manifest that satisfies `0071-fixture-spec-keyc.md`.
+- [ ] Confirm primary fixture descriptor exactly matches:
+  - `wsh(or_d(sortedmulti(2, xpubA, xpubB, xpubC), and_v(v:pk(xpubC), older(4320))))`
+
 ### Core code/tasks
 
 - [ ] Add full fixture matrix files (happy + negative + ambiguous + unsupported).

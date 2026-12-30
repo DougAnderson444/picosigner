@@ -10,6 +10,10 @@ This milestone ensures the prior implementation milestones are provably correct 
 
 ## Fixture inventory
 
+Canonical fixture details (descriptor/origin/path/sequence/expected outcomes) are specified in:
+
+- `0071-fixture-spec-keyc.md`
+
 Create deterministic fixture set (prefer host-side generation scripts committed alongside static fixtures):
 
 1. `miniscript_keyc_happy.psbt`
