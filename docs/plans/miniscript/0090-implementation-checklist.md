@@ -246,11 +246,20 @@ Use this file as the PR planning and progress tracker.
 - [ ] Require review-page completion before sign action.
 - [ ] Extend change detection to include descriptor P2WSH outputs.
 
-### Krux-inspired content checks
+### Krux-derived sequence checks (explicit; from `0060`)
 
-- [ ] Show warning pages before final sign when applicable.
-- [ ] Show policy summary and key requirements clearly.
-- [ ] Show timelock requirements/status.
+- [ ] Implement signing-review sequence exactly as documented in `0060` section “A) Signing review flow sequence”:
+  - [ ] pre-load descriptor warning gate,
+  - [ ] post-load warnings in required order,
+  - [ ] processing warnings in required order,
+  - [ ] summary-first then detailed review pages,
+  - [ ] touch equivalent for review-again / sign / back.
+- [ ] Implement descriptor-load/review sequence from `0060` section “B) Descriptor load/review flow sequence”:
+  - [ ] mismatch delta presentation,
+  - [ ] wallet context switch confirmation,
+  - [ ] change-address-undetermined warning gate,
+  - [ ] descriptor attribute review (keys, fingerprints, origins, xpub, local-key highlighting).
+- [ ] Implement deterministic miniscript formatting requirements from `0060` section “C) Miniscript policy text rendering behavior”.
 - [ ] Keep PicoSigner footer/touch conventions (no button-page cloning).
 
 ### Emulator/goldens

@@ -8,20 +8,23 @@ Read and execute in order. Each file has precise scope, architecture targets, te
 
 ## External workflow reference (Krux)
 
-When shaping review-screen content/order for miniscript flows, use Krux as **workflow inspiration only**:
+Krux was used as the content/ordering reference for miniscript review UX.
 
 - repository: `/home/doug/code/clones/krux`
-- relevant files observed:
-  - `src/krux/pages/home_pages/home.py` (`sign_psbt`, pre/post warnings, review sequencing)
-  - `src/krux/pages/home_pages/wallet_descriptor.py` (descriptor/key-policy display)
-  - simulator sequences such as:
-    - `simulator/sequences/sign-psbt.txt`
-    - `simulator/sequences/wallet-descriptor-wsh.txt`
+- source files reviewed:
+  - `src/krux/pages/home_pages/home.py`
+  - `src/krux/pages/home_pages/wallet_descriptor.py`
+  - `src/krux/pages/home_pages/miniscript_indenter.py`
+  - simulator sequences (`sign-psbt.txt`, `wallet-descriptor-wsh.txt`)
 
-Important adaptation rule:
+**Important:** the relevant behavior has already been extracted into explicit, step-by-step requirements in `0060-review-ui-and-change-detection.md`.
 
-- Keep Krux’s *content intent and ordering* (what user sees before signing),
-- but implement as PicoSigner touch UI per `docs/ui-guide.md` and `layout.rs` conventions.
+Implementers should follow those explicit steps directly; re-reading Krux is optional and for provenance only.
+
+Adaptation rule remains:
+
+- preserve Krux content/order semantics,
+- render using PicoSigner-native touch UI and `docs/ui-guide.md` conventions.
 
 ---
 

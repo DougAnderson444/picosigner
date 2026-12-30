@@ -8,19 +8,96 @@ This milestone closes the major “blind approval” gap.
 
 ---
 
-## UX content source
+## UX content source (explicit Krux-derived sequence)
 
-Use Krux flow content/order as a reference baseline, especially:
+This section converts Krux behavior into explicit PicoSigner requirements. It is intentionally concrete so implementation does not require re-reading Krux.
 
-- warnings before signing,
-- policy visibility when descriptor context matters,
-- stepwise review progression.
-
-But implement with PicoSigner touch conventions:
+Implement with PicoSigner touch conventions:
 
 - shared confirmation footer rules from `docs/ui-guide.md`,
 - geometry centralized in `layout.rs`,
 - dispatch in one place (`dispatch.rs`).
+
+### A) Signing review flow sequence (derived from `krux/home.py::sign_psbt`)
+
+Render review flow in this exact logical order:
+
+1. **Pre-load descriptor warning**
+   - Condition: wallet policy is not singlesig and descriptor context is missing/unloaded.
+   - Message intent: “some checks cannot be performed”.
+   - User action: explicit proceed/cancel gate.
+
+2. **PSBT load**
+   - Source can be QR or file (PicoSigner currently uses scan flow; retain that).
+   - Show transient loading/progress state while parsing.
+
+3. **Post-load warnings block (in order)**
+   - Path mismatch warning:
+     - Show wallet derivation vs PSBT derivation mismatch summary.
+     - Proceed/cancel gate.
+   - Missing descriptor policy visibility fallback:
+     - If descriptor context missing, show parsed policy summary before continuing.
+     - Proceed/cancel gate.
+   - Missing/zero fingerprint normalization warning:
+     - If applicable, warn user that PSBT metadata was incomplete and normalized.
+     - Proceed/cancel gate.
+
+4. **Processing summary stage**
+   - Compute outputs + fee context.
+   - Then warnings in order:
+     - unverified input amounts warning (fee may be understated),
+     - distant/change index warning,
+     - high fee percentage warning.
+   - Each warning is individually gated.
+
+5. **Transaction content review pages**
+   - First page: summary without addresses.
+   - Following pages: input/output/change details with address highlighting.
+   - User can step through all pages.
+
+6. **Action menu equivalent (touch adaptation)**
+   - Must support:
+     - review again,
+     - sign/export,
+     - back/cancel.
+   - PicoSigner adaptation: use touch footer and hold-to-sign where required; do not copy Krux button pages.
+
+### B) Descriptor load/review flow sequence (derived from `krux/wallet_descriptor.py`)
+
+When importing/loading descriptor context for review/signing:
+
+1. Prompt user to load descriptor if missing and required for policy checks.
+2. Load from QR/file source.
+3. Parse + process descriptor data.
+4. If policy/network/script mismatch exists:
+   - present mismatch deltas clearly,
+   - ask user whether to switch wallet context,
+   - if accepted, re-derive context with required parameters.
+5. If change address cannot be determined from descriptor:
+   - warn explicitly,
+   - ask “proceed anyway?”.
+6. Before accepting loaded descriptor, show a **descriptor attributes review**:
+   - key list (A/B/C labels for multisig/miniscript),
+   - each key fingerprint (or unknown),
+   - each key derivation origin/path,
+   - xpub text (truncated/display-safe),
+   - local wallet-owned keys highlighted.
+
+### C) Miniscript policy text rendering behavior (derived from `krux/miniscript_indenter.py`)
+
+For policy display in PicoSigner review screens:
+
+- render policy as a tree-like, line-broken indented structure,
+- keep deterministic formatting (same policy -> same lines),
+- avoid lines consisting only of closing parentheses,
+- wrap long lines by width,
+- keep key labels stable (A/B/C) so policy text and key metadata screens refer to identical labels.
+
+Do **not** copy Krux implementation verbatim; re-implement deterministic formatting in Rust with bounded allocations.
+
+### D) Adaptation rule
+
+Use Krux for content/order semantics only. Visual implementation must remain native PicoSigner touch UI and abide by footer/geometry consistency rules.
 
 ---
 
