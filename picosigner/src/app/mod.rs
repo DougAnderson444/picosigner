@@ -1373,6 +1373,33 @@ mod tests {
     }
 
     #[test]
+    fn custom_descriptor_cache_loads_into_home() {
+        use picosigner_wallet::WalletPolicyKind;
+
+        let cache = picosigner_wallet::test_custom_descriptor_cache();
+        let mut seed =
+            BoardSeed::from_entropy(&[9u8; 16], rp2350_2inch_bsc::Network::Testnet4, false)
+                .unwrap();
+        seed.descriptor_len = cache.descriptor.len() as u16;
+        seed.descriptor[..cache.descriptor.len()].copy_from_slice(cache.descriptor.as_bytes());
+        seed.descriptor_tag = cache.tag;
+
+        let mut store = Store(Some(seed));
+        let mut app = AppState::new(picosigner_wallet::Network::Testnet4);
+        app.load_from_store(&mut store).unwrap();
+
+        assert_eq!(app.screen(), Screen::Home);
+        assert!(matches!(
+            app.wallet().unwrap().policy_kind(),
+            WalletPolicyKind::Custom(_)
+        ));
+        assert_eq!(
+            app.export_descriptor().unwrap().descriptor,
+            cache.descriptor
+        );
+    }
+
+    #[test]
     fn persisted_seed_loads_into_home_only_after_backup() {
         let mut store = Store(Some(BoardSeed::new(
             [0; 16],

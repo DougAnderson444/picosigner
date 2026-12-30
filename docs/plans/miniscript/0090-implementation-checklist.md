@@ -66,7 +66,7 @@ Use this file as the PR planning and progress tracker.
 - [ ] Extend descriptor cache restore flow to support custom descriptors.
 - [ ] Ensure `export()` works for custom policy.
 - [ ] Ensure legacy constructor/restore behavior remains unchanged.
-- [ ] Ensure app can load persisted custom descriptor wallet state without panic.
+- [x] Ensure app can load persisted custom descriptor wallet state without panic.
 
 ### Size gate
 

@@ -20,8 +20,10 @@ mod frost_backup;
 mod review;
 mod sign;
 
-pub use descriptor::account_type_from_descriptor;
-use descriptor::{derive_export, descriptor_cache_tag, parse_cached_descriptor};
+pub use descriptor::{account_type_from_descriptor, descriptor_checksum};
+use descriptor::{
+    derive_export, descriptor_cache_tag, parse_cached_descriptor, parse_custom_descriptor_for_cache,
+};
 pub use frost_backup::{
     recover_frost_secret, FrostBackupError, FrostShareBackup, FROST_BACKUP_WORDS,
 };
@@ -156,6 +158,10 @@ pub enum WalletError {
     SchnorrSelfCheck,
     InvalidSchnorrEncoding,
     Descriptor,
+    UnsupportedDescriptor,
+    UnsupportedDescriptorFeature,
+    DescriptorCanonicalization,
+    DescriptorOwnershipAmbiguous,
     InvalidMnemonic,
     InvalidSeedQr,
     InvalidFrostBackup,
@@ -176,6 +182,24 @@ pub enum AccountType {
     NativeSegwit,
     /// BIP86 key-path Taproot (`tr(...)`).
     Taproot,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LegacyPolicy {
+    pub kind: WalletKind,
+    pub account_type: AccountType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CustomDescriptorPolicy {
+    pub descriptor: String,
+    pub fingerprint: [u8; 4],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WalletPolicyKind {
+    Legacy(LegacyPolicy),
+    Custom(CustomDescriptorPolicy),
 }
 
 impl AccountType {
@@ -300,6 +324,7 @@ pub struct WalletSession {
     entropy: WalletSecret,
     network: Network,
     kind: WalletKind,
+    policy_kind: WalletPolicyKind,
     account_type: AccountType,
     passphrase: Zeroizing<String>,
     // Descriptor exports are public data. Cache the expensive BIP39/BIP32
@@ -401,6 +426,30 @@ impl WalletSession {
         )
     }
 
+    pub fn from_custom_descriptor<E: Into<WalletSecret>>(
+        entropy: E,
+        network: Network,
+        descriptor: &str,
+        passphrase: &str,
+    ) -> Result<Self, WalletError> {
+        let entropy = entropy.into();
+        let passphrase = Zeroizing::new(normalized_passphrase(passphrase));
+        let policy = parse_custom_descriptor_for_cache(descriptor, network)?;
+        Ok(Self {
+            entropy,
+            network,
+            kind: WalletKind::Bip39,
+            policy_kind: WalletPolicyKind::Custom(policy.clone()),
+            account_type: AccountType::NativeSegwit,
+            passphrase,
+            cached_export: Ok(WalletExport {
+                descriptor: policy.descriptor,
+                fingerprint: policy.fingerprint,
+            }),
+            account_xpub: None,
+        })
+    }
+
     pub fn new_frost<E: Into<WalletSecret>>(secret: E, network: Network) -> Self {
         Self::from_secret(
             secret.into(),
@@ -428,6 +477,7 @@ impl WalletSession {
             entropy,
             network,
             kind,
+            policy_kind: WalletPolicyKind::Legacy(LegacyPolicy { kind, account_type }),
             account_type,
             passphrase,
             cached_export,
@@ -466,23 +516,39 @@ impl WalletSession {
             entropy.bytes.zeroize();
             return Err(WalletError::Descriptor);
         }
-        let (export, account_xpub, kind, account_type) =
-            match parse_cached_descriptor(descriptor, network) {
-                Ok(cache) => cache,
-                Err(error) => {
-                    entropy.bytes.zeroize();
-                    return Err(error);
-                }
-            };
-        Ok(Self {
-            entropy,
-            network,
-            kind,
-            account_type,
-            passphrase,
-            cached_export: Ok(export),
-            account_xpub: Some(account_xpub),
-        })
+        if let Ok((export, account_xpub, kind, account_type)) =
+            parse_cached_descriptor(descriptor, network)
+        {
+            return Ok(Self {
+                entropy,
+                network,
+                kind,
+                policy_kind: WalletPolicyKind::Legacy(LegacyPolicy { kind, account_type }),
+                account_type,
+                passphrase,
+                cached_export: Ok(export),
+                account_xpub: Some(account_xpub),
+            });
+        }
+        match parse_custom_descriptor_for_cache(descriptor, network) {
+            Ok(policy) => Ok(Self {
+                entropy,
+                network,
+                kind: WalletKind::Bip39,
+                policy_kind: WalletPolicyKind::Custom(policy.clone()),
+                account_type: AccountType::NativeSegwit,
+                passphrase,
+                cached_export: Ok(WalletExport {
+                    descriptor: policy.descriptor,
+                    fingerprint: policy.fingerprint,
+                }),
+                account_xpub: None,
+            }),
+            Err(_) => {
+                entropy.bytes.zeroize();
+                Err(WalletError::UnsupportedDescriptor)
+            }
+        }
     }
 
     pub fn descriptor_cache(&self) -> Result<WalletDescriptorCache, WalletError> {
@@ -505,6 +571,17 @@ impl WalletSession {
     }
     pub fn account_type(&self) -> AccountType {
         self.account_type
+    }
+
+    pub fn policy_kind(&self) -> &WalletPolicyKind {
+        &self.policy_kind
+    }
+
+    pub fn account_type_opt(&self) -> Option<AccountType> {
+        match self.policy_kind {
+            WalletPolicyKind::Legacy(_) => Some(self.account_type),
+            WalletPolicyKind::Custom(_) => None,
+        }
     }
     pub fn has_passphrase(&self) -> bool {
         !self.passphrase.is_empty()
@@ -544,6 +621,9 @@ impl WalletSession {
     }
 
     pub fn derive_address(&self, branch: u32, index: u32) -> Result<DerivedAddress, WalletError> {
+        if matches!(self.policy_kind, WalletPolicyKind::Custom(_)) {
+            return Err(WalletError::PolicyRejected);
+        }
         if branch > 1 || index >= (1 << 31) {
             return Err(WalletError::Descriptor);
         }
@@ -611,6 +691,32 @@ impl WalletSession {
     }
 }
 
+#[cfg(feature = "host")]
+pub fn test_custom_descriptor_cache() -> WalletDescriptorCache {
+    use core::str::FromStr;
+
+    let secp = bitcoin::secp256k1::Secp256k1::new();
+    let master = Xpriv::new_master(bitcoin::Network::Testnet, &[0x42; 32]).unwrap();
+    let origin: DerivationPath = "48h/1h/0h/2h".parse().unwrap();
+    let account = master.derive_priv(&secp, &origin).unwrap();
+    let xpub = Xpub::from_priv(&secp, &account);
+    let raw = alloc::format!(
+        "wsh(pk([{}/48h/1h/0h/2h]{}/0/*))",
+        master.fingerprint(&secp),
+        xpub
+    );
+    let parsed =
+        miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::from_str(&raw)
+            .unwrap();
+    let raw = parsed.to_string();
+    let checksum = miniscript::descriptor::checksum::desc_checksum(&raw).unwrap();
+    let descriptor = alloc::format!("{raw}#{checksum}");
+    WalletSession::from_custom_descriptor([9u8; 16], Network::Testnet4, &descriptor, "")
+        .unwrap()
+        .descriptor_cache()
+        .unwrap()
+}
+
 fn normalized_passphrase(passphrase: &str) -> String {
     let mut normalized = Cow::Borrowed(passphrase);
     Mnemonic::normalize_utf8_cow(&mut normalized);
@@ -648,6 +754,27 @@ mod tests {
         sighash::{Prevouts, SighashCache},
         Amount, OutPoint, ScriptBuf, Sequence, Transaction, TxIn, TxOut, Txid,
     };
+
+    fn custom_test_descriptor() -> String {
+        use core::str::FromStr;
+
+        let secp = Secp256k1::new();
+        let master = Xpriv::new_master(bitcoin::Network::Testnet, &[0x42; 32]).unwrap();
+        let origin: DerivationPath = "48h/1h/0h/2h".parse().unwrap();
+        let account = master.derive_priv(&secp, &origin).unwrap();
+        let xpub = Xpub::from_priv(&secp, &account);
+        let raw = alloc::format!(
+            "wsh(pk([{}/48h/1h/0h/2h]{}/0/*))",
+            master.fingerprint(&secp),
+            xpub
+        );
+        let parsed =
+            miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::from_str(&raw)
+                .unwrap();
+        let raw = parsed.to_string();
+        let checksum = miniscript::descriptor::checksum::desc_checksum(&raw).unwrap();
+        alloc::format!("{raw}#{checksum}")
+    }
 
     fn taproot_fixture() -> Vec<u8> {
         let session = WalletSession::new([0; 16], Network::Signet);
@@ -889,6 +1016,124 @@ mod tests {
             .insert(change_public, (master.fingerprint(&secp), change_path));
         psbt.serialize()
     }
+    #[test]
+    fn custom_descriptor_cache_roundtrip_ok() {
+        let descriptor = custom_test_descriptor();
+        let wallet = WalletSession::from_custom_descriptor(
+            [9u8; 16],
+            Network::Testnet4,
+            &descriptor,
+            "TREZOR",
+        )
+        .unwrap();
+        match wallet.policy_kind() {
+            WalletPolicyKind::Custom(policy) => {
+                assert_eq!(policy.descriptor, descriptor);
+                assert_eq!(policy.fingerprint, wallet.export().unwrap().fingerprint);
+            }
+            WalletPolicyKind::Legacy(_) => panic!("custom descriptor restored as legacy"),
+        }
+        assert!(wallet.account_type_opt().is_none());
+        assert!(wallet.derive_address(0, 0).is_err());
+        let cache = wallet.descriptor_cache().unwrap();
+        let restored = WalletSession::from_descriptor_cache_with_passphrase(
+            [9u8; 16],
+            Network::Testnet4,
+            &cache.descriptor,
+            cache.tag,
+            "TREZOR",
+        )
+        .unwrap();
+        assert_eq!(restored.export().unwrap(), wallet.export().unwrap());
+    }
+
+    #[test]
+    fn custom_descriptor_cache_wrong_passphrase_rejected() {
+        let wallet = WalletSession::from_custom_descriptor(
+            [9u8; 16],
+            Network::Testnet4,
+            &custom_test_descriptor(),
+            "TREZOR",
+        )
+        .unwrap();
+        let cache = wallet.descriptor_cache().unwrap();
+        assert!(matches!(
+            WalletSession::from_descriptor_cache_with_passphrase(
+                [9u8; 16],
+                Network::Testnet4,
+                &cache.descriptor,
+                cache.tag,
+                "wrong",
+            ),
+            Err(WalletError::Descriptor)
+        ));
+    }
+
+    #[test]
+    fn custom_descriptor_cache_mutation_rejected() {
+        let wallet = WalletSession::from_custom_descriptor(
+            [9u8; 16],
+            Network::Testnet4,
+            &custom_test_descriptor(),
+            "",
+        )
+        .unwrap();
+        let cache = wallet.descriptor_cache().unwrap();
+        let mut mutated = cache.descriptor.clone();
+        mutated.push('x');
+        assert!(WalletSession::from_descriptor_cache(
+            [9u8; 16],
+            Network::Testnet4,
+            &mutated,
+            cache.tag,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn custom_descriptor_checksum_missing_rejected() {
+        let descriptor = custom_test_descriptor();
+        let raw = descriptor.rsplit_once('#').unwrap().0;
+        assert!(matches!(
+            WalletSession::from_custom_descriptor([9u8; 16], Network::Testnet4, raw, ""),
+            Err(WalletError::DescriptorCanonicalization)
+        ));
+    }
+
+    #[test]
+    fn custom_descriptor_noncanonical_string_rejected() {
+        let descriptor = custom_test_descriptor();
+        let raw = descriptor.rsplit_once('#').unwrap().0;
+        let noncanonical = alloc::format!("wsh( pk{})", &raw[4..]);
+        let checksum = miniscript::descriptor::checksum::desc_checksum(&noncanonical).unwrap();
+        let noncanonical = alloc::format!("{noncanonical}#{checksum}");
+        assert!(matches!(
+            WalletSession::from_custom_descriptor([9u8; 16], Network::Testnet4, &noncanonical, "",),
+            Err(WalletError::UnsupportedDescriptor | WalletError::DescriptorCanonicalization)
+        ));
+    }
+
+    #[test]
+    fn legacy_cache_roundtrip_unchanged() {
+        let wallet = WalletSession::new_with_options(
+            [3u8; 16],
+            Network::Signet,
+            AccountType::NativeSegwit,
+            "TREZOR",
+        );
+        let cache = wallet.descriptor_cache().unwrap();
+        let restored = WalletSession::from_descriptor_cache_with_passphrase(
+            [3u8; 16],
+            Network::Signet,
+            &cache.descriptor,
+            cache.tag,
+            "TREZOR",
+        )
+        .unwrap();
+        assert_eq!(restored.export().unwrap(), wallet.export().unwrap());
+        assert_eq!(restored.account_type(), AccountType::NativeSegwit);
+    }
+
     #[test]
     fn bip39_vector() {
         let w = WalletSession::new([0; 16], Network::Mainnet);

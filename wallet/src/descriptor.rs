@@ -26,7 +26,12 @@ use bitcoin::{
 use core::str::FromStr;
 use zeroize::Zeroize;
 
-use crate::{AccountType, Network, WalletError, WalletExport, WalletKind, WalletSecret};
+use miniscript::{descriptor::DescriptorPublicKey, Descriptor, ForEachKey};
+
+use crate::{
+    AccountType, CustomDescriptorPolicy, Network, WalletError, WalletExport, WalletKind,
+    WalletSecret,
+};
 
 pub(crate) fn derive_export(
     secret: &WalletSecret,
@@ -201,6 +206,64 @@ pub(crate) fn parse_cached_descriptor(
     ))
 }
 
+pub(crate) fn parse_custom_descriptor_for_cache(
+    descriptor: &str,
+    network: Network,
+) -> Result<CustomDescriptorPolicy, WalletError> {
+    let (raw, supplied_checksum) = descriptor
+        .rsplit_once('#')
+        .ok_or(WalletError::DescriptorCanonicalization)?;
+    if descriptor_checksum(raw)? != supplied_checksum {
+        return Err(WalletError::DescriptorCanonicalization);
+    }
+
+    let parsed = Descriptor::<DescriptorPublicKey>::from_str(raw)
+        .map_err(|_| WalletError::UnsupportedDescriptor)?;
+    if !matches!(parsed, Descriptor::Wsh(_)) {
+        return Err(WalletError::UnsupportedDescriptorFeature);
+    }
+    let canonical_raw = parsed.to_string();
+    if canonical_raw != raw {
+        return Err(WalletError::DescriptorCanonicalization);
+    }
+    let canonical = alloc::format!("{}#{}", canonical_raw, descriptor_checksum(&canonical_raw)?);
+    if canonical != descriptor {
+        return Err(WalletError::DescriptorCanonicalization);
+    }
+
+    let mut fingerprints = Vec::<[u8; 4]>::new();
+    let mut network_mismatch = false;
+    parsed.for_each_key(|key| {
+        if let DescriptorPublicKey::XPub(xpub) = key {
+            if xpub.xkey.network != network.bitcoin().into() {
+                network_mismatch = true;
+                return false;
+            }
+            if let Some(origin) = xpub.origin.as_ref() {
+                let fp = origin.0.to_bytes();
+                if !fingerprints.contains(&fp) {
+                    fingerprints.push(fp);
+                }
+            }
+        }
+        true
+    });
+    if network_mismatch {
+        return Err(WalletError::NetworkMismatch);
+    }
+    if fingerprints.len() > 1 {
+        return Err(WalletError::DescriptorOwnershipAmbiguous);
+    }
+    let fingerprint = fingerprints
+        .first()
+        .copied()
+        .ok_or(WalletError::DescriptorOwnershipAmbiguous)?;
+    Ok(CustomDescriptorPolicy {
+        descriptor: canonical,
+        fingerprint,
+    })
+}
+
 pub fn account_type_from_descriptor(descriptor: &str) -> Result<AccountType, WalletError> {
     let raw = descriptor
         .rsplit_once('#')
@@ -224,6 +287,6 @@ fn hex_nibble(byte: u8) -> Result<u8, WalletError> {
     }
 }
 
-fn descriptor_checksum(raw: &str) -> Result<String, WalletError> {
+pub fn descriptor_checksum(raw: &str) -> Result<String, WalletError> {
     miniscript::descriptor::checksum::desc_checksum(raw).map_err(|_| WalletError::Descriptor)
 }
