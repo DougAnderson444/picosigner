@@ -175,4 +175,7 @@ Include host-only tests for long descriptors to measure output line wrapping beh
 - Descriptor and witness script can be analyzed into one normalized `PolicyModel`.
 - Branch/key/timelock metadata is available for next milestones.
 - Unsupported descriptors fail closed with precise errors.
+- All new modules compile `no_std` (verify with `just check-embedded`).
+- `cargo fmt --all` and `cargo clippy` clean.
+- `just size` run; any BSS or heap growth documented.
 - `just test` passes.

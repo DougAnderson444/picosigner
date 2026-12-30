@@ -158,4 +158,6 @@ Each test fixture must be minimal and deterministic.
 - Ownership checks are seed-derived and exact-key matched.
 - Rich ownership diagnostics are available to review/sign stages.
 - Negative tests cover script hash/path/fingerprint/pubkey mismatch cases.
+- **`ReviewWarning` rendering gate**: new warning variants added in this milestone must be rendered by the UI before merging, or this milestone must explicitly coordinate with 0060 to activate rendering simultaneously (see `0000-roadmap.md` global constraints, `ReviewWarning` rendering gap).
+- `cargo fmt --all` and `cargo clippy` clean.
 - `just test` passes.

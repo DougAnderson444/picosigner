@@ -358,6 +358,8 @@ If policy cannot be safely summarized:
 
 ## App/UI state updates
 
+> **Screen registration (required first).** Before any drawing or touch code, add the new `Screen` variant(s) to the enum in **`ui/src/lib.rs`**. This is step 1 of the "Adding a screen" checklist in `architecture.md` and is easy to forget because the file is not in the app crate.
+
 ### `picosigner/src/app/mod.rs`
 
 Add review pagination state for policy pages:
@@ -376,7 +378,7 @@ Add named rect/menu definitions for:
 - page navigation touch targets (if explicit buttons used),
 - warning blocks.
 
-No literal coordinate duplication in `screens.rs`/`touch.rs`.
+No literal coordinate duplication in `screens.rs`/`touch.rs`. Follow the `Widget` trait pattern from `architecture.md` for any interactive element: widgets are plain stack values, allocate nothing, and expose `set_bounds`/`bounds`/`hit`/`draw`. Do not introduce new bespoke raw `Rect` literals in `screens.rs` or `touch.rs` for elements that could be `Widget`-driven.
 
 ### `picosigner/src/screens.rs`
 
@@ -390,6 +392,12 @@ Add rendering for new review pages:
    - keys required (e.g. C only, or 2-of-2 A+B),
    - `older(n)` requirement and sequence status,
 3. change verification page summarizing recognized/unrecognized change outputs.
+
+**Footer rule**: use the shared `draw_footer_action` primitive for all new confirmation footers — do not add a bespoke footer renderer. Per `docs/ui-guide.md`, all three footer styles share one primitive.
+
+**Icon assignment for review navigation**:
+- Left action area (back/cancel): X icon when returning to Home or cancelling the review flow; `<` chevron when returning to the previous review page.
+- Right action area (advance/confirm): checkmark icon + `Confirm` label for final approval; use next-page affordance (swipe or explicit tap target) for intra-review paging — do not repurpose the hold-confirm footer for page navigation.
 
 ### `picosigner/src/touch.rs`
 
@@ -435,6 +443,8 @@ Add deterministic scenes for:
 
 Use stable fixture PSBTs in `emulator/fixtures/`.
 
+**Golden determinism rule** (`docs/testing.md`): scenes must not depend on the wall clock, the RNG, or any file outside `emulator/fixtures/`. The test harness renders every scene twice and compares the two outputs byte-for-byte; any non-determinism fails immediately. Load all fixture PSBTs from committed paths, never from the gitignored `emulator/input.psbt`.
+
 Then update goldens deliberately (`just bless` later in implementation phase).
 
 ---
@@ -456,10 +466,29 @@ Then update goldens deliberately (`just bless` later in implementation phase).
 
 ---
 
+## ReviewWarning rendering — required activation
+
+`security.md` finding #3 notes that `ReviewWarning` variants are currently **defined but never rendered**. New miniscript warning variants added in 0030 and earlier have no visible effect until the rendering path is live.
+
+This milestone must activate warning rendering:
+
+- identify the render site (or add one) where `review.warnings` is iterated and each variant is shown to the user before the sign gate,
+- ensure all existing variants (`UnknownInput`, `UnverifiedChange`, `NetworkMismatch`) produce a visible warning page or indicator,
+- ensure all miniscript-specific variants added in 0030 (`ScriptHashMismatch`, `MissingWitnessScript`, `KeyOriginMismatch`, `PolicyUnsupported`) are covered by the same rendering path.
+
+If any variant cannot be rendered in this milestone, it must be explicitly removed or marked `#[allow(dead_code)]` with a tracking comment — do not leave silently-discarded warnings.
+
+---
+
 ## Acceptance criteria
 
 - User can inspect miniscript branch/key/timelock context before signing.
 - Review gating requires policy pages traversal before sign hold.
 - P2WSH change outputs can be verified when derivable; uncertain outputs are not treated as change.
-- New scenes/goldens cover review UX.
+- `ReviewWarning` rendering path is live; no defined variant is silently discarded.
+- New scenes/goldens cover review UX and pass the two-render determinism check.
+- `ui/src/lib.rs` Screen enum updated with all new variants.
+- All new draw/touch code uses `layout.rs` geometry; no coordinate literals duplicated between `screens.rs` and `touch.rs`.
+- `draw_footer_action` primitive used for all new footers; no bespoke footer renderer added.
+- `cargo fmt --all` and `cargo clippy` clean.
 - `just test` passes.

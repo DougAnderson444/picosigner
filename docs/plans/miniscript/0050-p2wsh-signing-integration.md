@@ -140,4 +140,6 @@ Consensus cross-check test:
 - Unsupported/unsafe conditions fail closed.
 - Existing taproot/legacy signing tests remain green.
 - New signing fixtures pass.
+- `cargo fmt --all` and `cargo clippy` clean.
+- `just size` run and delta documented (sighash + signing paths may touch heap).
 - `just test` passes.

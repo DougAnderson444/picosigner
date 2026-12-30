@@ -27,7 +27,7 @@ If we skip this and jump to signing, all later logic will branch on fragile stri
 
 ## Architecture changes
 
-## New conceptual type split
+### New conceptual type split
 
 Introduce a policy model that separates **wallet secret** from **spend policy**:
 
@@ -97,7 +97,7 @@ Fingerprint extraction rule (temporary, tightened in 0020):
 
 ## WalletSession construction/restore changes
 
-## New constructor
+### New constructor
 
 Add:
 
@@ -110,7 +110,7 @@ Behavior:
 3. Build `WalletSession` with `policy_kind = Custom(...)`.
 4. Set descriptor export cache to the exact canonical descriptor.
 
-## Restore from descriptor cache
+### Restore from descriptor cache
 
 Modify:
 
@@ -125,7 +125,7 @@ Flow:
 4. Build session from whichever parser succeeds.
 5. If both fail, return `UnsupportedDescriptor`.
 
-## Accessor semantics
+### Accessor semantics
 
 Audit and define behavior explicitly:
 
@@ -199,4 +199,6 @@ Add one integration-style app test (in `picosigner/src/app/mod.rs` tests):
 - Custom descriptor session round-trips through cache + passphrase validation.
 - Non-canonical or ambiguous custom descriptors rejected.
 - No signing path changes yet.
+- `cargo fmt --all` and `cargo clippy` clean.
+- `just size` run and delta recorded (new types add BSS; document the number).
 - `just test` passes.

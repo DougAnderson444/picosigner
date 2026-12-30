@@ -24,6 +24,9 @@ Use this file as the PR planning and progress tracker.
 - [ ] Preserve review→sign digest binding behavior.
 - [ ] Keep Bitcoin logic in `wallet/`; UI logic in `picosigner/`.
 - [ ] Keep geometry in `layout.rs` and read it from both draw + touch paths.
+- [ ] All `wallet/*` and `ui/*` code compiles `no_std`; verify with `just check-embedded`.
+- [ ] `cargo fmt --all` clean before every PR (not only before final merge).
+- [ ] `cargo clippy` clean before every PR.
 - [ ] Run targeted tests for touched area.
 - [ ] Before final merge, `just test` passes.
 
@@ -65,6 +68,10 @@ Use this file as the PR planning and progress tracker.
 - [ ] Ensure legacy constructor/restore behavior remains unchanged.
 - [ ] Ensure app can load persisted custom descriptor wallet state without panic.
 
+### Size gate
+
+- [ ] Run `just size` and record BSS delta introduced by new types.
+
 ### Tests
 
 - [ ] Custom descriptor cache roundtrip test.
@@ -90,7 +97,7 @@ Use this file as the PR planning and progress tracker.
 
 ## Phase 2 — Descriptor subset + policy parser (`0020`)
 
-### Core code tasks
+### Core code tasks (Phase 2)
 
 - [ ] Create `wallet/src/miniscript_policy.rs`.
 - [ ] Implement descriptor parse + canonical reserialize checks.
@@ -99,6 +106,10 @@ Use this file as the PR planning and progress tracker.
 - [ ] Extract deterministic key metadata.
 - [ ] Build deterministic branch descriptors for supported `or_d` structures.
 - [ ] Add policy summary formatter helper for review rendering.
+
+### Size gate (Phase 2)
+
+- [ ] Run `just size`; miniscript parser + policy tree may increase heap working set. Document the delta.
 
 ### Tests
 
@@ -216,10 +227,14 @@ Use this file as the PR planning and progress tracker.
 - [ ] Partial sig mapping correctness test.
 - [ ] Regression tests for existing signing modes.
 
-### Suggested PR split
+### Suggested PR split (Phase 5)
 
 - **PR-5A:** integration plumbing + basic sign success.
 - **PR-5B:** negative matrix + self-check behavior.
+
+### Size gate (Phase 5)
+
+- [ ] Run `just size` after signing integration; sighash + signing paths touch heap. Document delta.
 
 ### Risk level
 
@@ -234,17 +249,19 @@ Use this file as the PR planning and progress tracker.
 
 ## Phase 6 — Review UX + P2WSH change detection (`0060`)
 
-### Core code tasks
+### Core code tasks (Phase 6)
 
+- [ ] Add new `Screen` variant(s) to `ui/src/lib.rs` **first** (step 1 of architecture.md "Adding a screen").
 - [ ] Extend `PsbtReview` with per-input policy review data.
 - [ ] Extend wallet review pipeline to populate policy/branch/timelock details.
 - [ ] Add review pagination state in `AppState`.
 - [ ] Add new layout geometry in `picosigner/src/layout.rs`.
-- [ ] Add new review rendering in `screens.rs`.
-- [ ] Add touch actions in `touch.rs` for review paging.
+- [ ] Add new review rendering in `screens.rs` using `draw_footer_action` for all new footers.
+- [ ] Add touch actions in `touch.rs` for review paging, reading geometry from `layout.rs` (no duplicate rect literals).
 - [ ] Add dispatch transitions in `dispatch.rs`.
 - [ ] Require review-page completion before sign action.
 - [ ] Extend change detection to include descriptor P2WSH outputs.
+- [ ] **Activate `ReviewWarning` rendering**: wire `review.warnings` to a visible UI path; confirm no defined variant is silently discarded.
 
 ### Krux-derived sequence checks (explicit; from `0060`)
 
@@ -262,10 +279,11 @@ Use this file as the PR planning and progress tracker.
 - [ ] Implement deterministic miniscript formatting requirements from `0060` section “C) Miniscript policy text rendering behavior”.
 - [ ] Keep PicoSigner footer/touch conventions (no button-page cloning).
 
-### Emulator/goldens
+### Emulator/goldens (Phase 6)
 
-- [ ] Add deterministic scenes for new review pages in `emulator/src/scenes.rs`.
+- [ ] Add deterministic scenes in `emulator/src/scenes.rs`; scenes must load fixtures from `emulator/fixtures/` only — never from the gitignored `emulator/input.psbt`.
 - [ ] Add fixture inputs in `emulator/fixtures/`.
+- [ ] Confirm two-render determinism passes (`just test` runs every scene twice).
 - [ ] Run `just bless` only for intentional visual changes.
 - [ ] Review golden diffs manually.
 
@@ -345,6 +363,8 @@ Use this file as the PR planning and progress tracker.
 - [ ] Ambiguous branch cannot reach successful sign.
 - [ ] Wrong script hash/origin/path/key cannot be signed.
 - [ ] Unverified change not marked as verified.
+- [ ] `ReviewWarning` rendering confirmed live: all variants defined in this program produce visible UI output (security.md finding #3).
+- [ ] Scan-enter heap invariant confirmed: `PolicyModel` and miniscript allocations do not persist into the scan transition.
 
 ### Suggested PR split
 

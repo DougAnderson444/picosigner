@@ -49,11 +49,18 @@ The gaps are coupled. Safe delivery requires:
   - no secret logging/exfiltration,
   - preserve review→sign digest binding.
 - Validation must match `docs/testing.md`:
-  - final target is `just test` passing.
+  - `just test` = `fmt-check` + `lint` (clippy) + `test-host` + `check-embedded`; all four must pass.
+  - `cargo fmt --all` and `cargo clippy` must be clean before any PR merges, not only before the final milestone.
+- `no_std` compatibility:
+  - all code in `wallet/*` and `ui/*` must compile `no_std`; `std` is available only under the `host` feature flag.
+  - use `heapless` collections or the crate's existing `alloc` strategy; never `std::collections` or `std::string::String` directly in wallet/ui modules.
 - Watch memory:
   - no new full-screen buffers,
-  - heap impact of miniscript parsing/satisfaction must be measured,
-  - run `just size` when relevant.
+  - heap impact of miniscript parsing/satisfaction must be measured with `just size`,
+  - **scan-enter invariant**: the heap used when entering a scan must remain near zero; any `PolicyModel`, `BranchDescriptor`, or other miniscript allocation that is live across a screen transition violates this. Drop or shrink before the scan gate.
+- Pre-existing `ReviewWarning` rendering gap (security.md finding #3):
+  - `ReviewWarning` variants are currently **defined but never rendered** in the UI; warnings silently evaporate.
+  - Any plan that adds new `ReviewWarning` variants must also verify (or establish) that the rendering path exists; otherwise the new warnings have no effect. See 0060 for the activation requirement.
 
 ---
 
@@ -76,6 +83,7 @@ Extend:
 
 ### App/UI crate
 
+- `ui/src/lib.rs` — **`Screen` enum** (required first step for every new screen, per `architecture.md` "Adding a screen" step 1)
 - `picosigner/src/app/mod.rs`
 - `picosigner/src/layout.rs`
 - `picosigner/src/screens.rs`
