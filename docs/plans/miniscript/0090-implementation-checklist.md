@@ -1,11 +1,14 @@
 # 0090 — Miniscript implementation execution checklist
 
-This is the single execution checklist for implementing miniscript/P2WSH support using:
+This is the single execution tracker for the miniscript/P2WSH support program.
 
-- `0000-roadmap.md`
-- `0010` through `0070` microplans
+**If you were told to "execute the next step of the roadmap", start here:**
 
-Use this file as the PR planning and progress tracker.
+1. Find the first phase below that has at least one `- [ ]` item (ignoring size-gate lines, which require a human to run `just size`).
+2. Open the linked microplan for that phase.
+3. Follow the algorithm in `0000-roadmap.md` § "How to find and execute the next step".
+
+---
 
 ---
 
@@ -54,7 +57,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 1 — Descriptor wallet model foundation (`0010`)
+## Phase 1 — Descriptor wallet model foundation → [`0010-descriptor-wallet-model.md`](0010-descriptor-wallet-model.md)
 
 ### Core code tasks
 
@@ -99,7 +102,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 2 — Descriptor subset + policy parser (`0020`)
+## Phase 2 — Descriptor subset + policy parser → [`0020-descriptor-subset-and-policy-parser.md`](0020-descriptor-subset-and-policy-parser.md)
 
 ### Core code tasks (Phase 2)
 
@@ -139,7 +142,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 3 — P2WSH ownership verification (`0030`)
+## Phase 3 — P2WSH ownership verification → [`0030-p2wsh-ownership-verification.md`](0030-p2wsh-ownership-verification.md)
 
 ### Core code tasks
 
@@ -176,7 +179,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 4 — Satisfaction planner (`0040`)
+## Phase 4 — Satisfaction planner → [`0040-miniscript-satisfaction-planner.md`](0040-miniscript-satisfaction-planner.md)
 
 ### Core code tasks
 
@@ -211,7 +214,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 5 — P2WSH signing integration (`0050`)
+## Phase 5 — P2WSH signing integration → [`0050-p2wsh-signing-integration.md`](0050-p2wsh-signing-integration.md)
 
 ### Core code tasks
 
@@ -251,7 +254,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 6 — Review UX + P2WSH change detection (`0060`)
+## Phase 6 — Review UX + P2WSH change detection → [`0060-review-ui-and-change-detection.md`](0060-review-ui-and-change-detection.md)
 
 ### Core code tasks (Phase 6)
 
@@ -315,7 +318,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 6.5 — Emulator-first validation gate (`0080`)
+## Phase 6.5 — Emulator-first validation gate → [`0080-emulator-first-validation.md`](0080-emulator-first-validation.md)
 
 ### Core code/tasks
 
@@ -338,7 +341,7 @@ Use this file as the PR planning and progress tracker.
 
 ---
 
-## Phase 7 — Fixture matrix + final hardening (`0070`)
+## Phase 7 — Fixture matrix + final hardening → [`0070-test-fixtures-and-rollout.md`](0070-test-fixtures-and-rollout.md)
 
 ### Fixture-spec anchor (`0071`)
 

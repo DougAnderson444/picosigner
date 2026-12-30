@@ -120,6 +120,30 @@ Recommended execution order:
 
 ---
 
+## How to find and execute the next step
+
+Follow this algorithm exactly when asked to "execute the next step":
+
+1. Open `0090-implementation-checklist.md`.
+2. Scan top-to-bottom. Find the **first phase** that has at least one `- [ ]` item that is not the size-gate line (size gates require a human to run `just size` and record a number — skip them when determining "next").
+3. Note the phase number (e.g., Phase 1, Phase 2).
+4. Open the corresponding microplan file (e.g., `0010-descriptor-wallet-model.md` for Phase 1).
+5. Inside the microplan, find the **Implementation checklist** section. Find the first unchecked `- [ ]` item.
+6. That item (and the other unchecked items in the same **commit slice** as defined under "Commit slicing") is the next step to execute.
+7. Before writing any code, **read every file listed under "Files to modify"** (or the equivalent section) in the microplan so you understand the existing structure.
+8. Implement the commit slice. When done:
+   - Run `cargo fmt --all` and `cargo clippy`.
+   - Run `just test` (or the targeted subset named in the microplan).
+   - Tick every completed item in the microplan's "Implementation checklist" and "Acceptance criteria".
+   - Tick the same items in `0090-implementation-checklist.md`.
+   - If `just size` is required by the microplan's size-gate, run it, record the delta, and tick that item too.
+   - If your implementation differs from the plan, add a `> Plan drift: <reason>` blockquote in the microplan.
+9. Stage the changes. Do **not** combine multiple commit slices into one staged batch.
+
+**What counts as a "step"**: one commit slice as defined in the active microplan's "Commit slicing" section. If the microplan has no commit slicing section, one logical group of related checklist items is one step.
+
+---
+
 ## Definition of done for full miniscript support
 
 All must be true:
