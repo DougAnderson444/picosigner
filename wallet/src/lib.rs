@@ -13,6 +13,7 @@ use bitcoin::{
     hashes::{sha256, Hash, HashEngine},
     Network as BitcoinNetwork, Psbt,
 };
+use core::str::FromStr;
 use zeroize::{Zeroize, Zeroizing};
 
 mod descriptor;
@@ -194,6 +195,42 @@ pub struct LegacyPolicy {
 pub struct CustomDescriptorPolicy {
     pub descriptor: String,
     pub fingerprint: [u8; 4],
+}
+
+impl core::convert::TryFrom<&CustomDescriptorPolicy>
+    for miniscript::Descriptor<miniscript::descriptor::DescriptorPublicKey>
+{
+    type Error = WalletError;
+
+    fn try_from(policy: &CustomDescriptorPolicy) -> Result<Self, Self::Error> {
+        let (raw, supplied_checksum) = policy
+            .descriptor
+            .rsplit_once('#')
+            .ok_or(WalletError::DescriptorCanonicalization)?;
+        if descriptor::descriptor_checksum(raw)? != supplied_checksum {
+            return Err(WalletError::DescriptorCanonicalization);
+        }
+        let parsed =
+            miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::from_str(raw)
+                .map_err(|_| WalletError::UnsupportedDescriptor)?;
+        if parsed.to_string() != raw {
+            return Err(WalletError::DescriptorCanonicalization);
+        }
+        if !matches!(parsed, miniscript::Descriptor::Wsh(_)) {
+            return Err(WalletError::UnsupportedDescriptorFeature);
+        }
+        Ok(parsed)
+    }
+}
+
+impl core::convert::TryFrom<CustomDescriptorPolicy>
+    for miniscript::Descriptor<miniscript::descriptor::DescriptorPublicKey>
+{
+    type Error = WalletError;
+
+    fn try_from(policy: CustomDescriptorPolicy) -> Result<Self, Self::Error> {
+        Self::try_from(&policy)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -435,17 +472,18 @@ impl WalletSession {
         let entropy = entropy.into();
         let passphrase = Zeroizing::new(normalized_passphrase(passphrase));
         let policy = parse_custom_descriptor_for_cache(descriptor, network)?;
+        let export = WalletExport {
+            descriptor: policy.descriptor.clone(),
+            fingerprint: policy.fingerprint,
+        };
         Ok(Self {
             entropy,
             network,
             kind: WalletKind::Bip39,
-            policy_kind: WalletPolicyKind::Custom(policy.clone()),
+            policy_kind: WalletPolicyKind::Custom(policy),
             account_type: AccountType::NativeSegwit,
             passphrase,
-            cached_export: Ok(WalletExport {
-                descriptor: policy.descriptor,
-                fingerprint: policy.fingerprint,
-            }),
+            cached_export: Ok(export),
             account_xpub: None,
         })
     }
@@ -531,19 +569,22 @@ impl WalletSession {
             });
         }
         match parse_custom_descriptor_for_cache(descriptor, network) {
-            Ok(policy) => Ok(Self {
-                entropy,
-                network,
-                kind: WalletKind::Bip39,
-                policy_kind: WalletPolicyKind::Custom(policy.clone()),
-                account_type: AccountType::NativeSegwit,
-                passphrase,
-                cached_export: Ok(WalletExport {
-                    descriptor: policy.descriptor,
+            Ok(policy) => {
+                let export = WalletExport {
+                    descriptor: policy.descriptor.clone(),
                     fingerprint: policy.fingerprint,
-                }),
-                account_xpub: None,
-            }),
+                };
+                Ok(Self {
+                    entropy,
+                    network,
+                    kind: WalletKind::Bip39,
+                    policy_kind: WalletPolicyKind::Custom(policy),
+                    account_type: AccountType::NativeSegwit,
+                    passphrase,
+                    cached_export: Ok(export),
+                    account_xpub: None,
+                })
+            }
             Err(_) => {
                 entropy.bytes.zeroize();
                 Err(WalletError::UnsupportedDescriptor)
@@ -1088,6 +1129,82 @@ mod tests {
             cache.tag,
         )
         .is_err());
+    }
+
+    #[test]
+    fn custom_descriptor_try_from_accepts_valid_policy() {
+        use core::convert::TryFrom;
+
+        let descriptor = custom_test_descriptor();
+        let policy = CustomDescriptorPolicy {
+            descriptor,
+            fingerprint: [0x12, 0x34, 0x56, 0x78],
+        };
+        let parsed =
+            miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::try_from(
+                &policy,
+            )
+            .unwrap();
+        assert!(matches!(parsed, miniscript::Descriptor::Wsh(_)));
+
+        let parsed =
+            miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::try_from(policy)
+                .unwrap();
+        assert!(matches!(parsed, miniscript::Descriptor::Wsh(_)));
+    }
+
+    #[test]
+    fn custom_descriptor_try_from_rejects_bad_checksum() {
+        use core::convert::TryFrom;
+
+        let descriptor = custom_test_descriptor();
+        let (raw, _) = descriptor.rsplit_once('#').unwrap();
+        let bad = alloc::format!("{raw}#00000000");
+        let policy = CustomDescriptorPolicy {
+            descriptor: bad,
+            fingerprint: [0x12, 0x34, 0x56, 0x78],
+        };
+        assert!(matches!(
+            miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::try_from(
+                &policy
+            ),
+            Err(WalletError::DescriptorCanonicalization)
+        ));
+    }
+
+    #[test]
+    fn custom_descriptor_try_from_rejects_noncanonical_and_wrong_wrapper() {
+        use core::convert::TryFrom;
+
+        let descriptor = custom_test_descriptor();
+        let raw = descriptor.rsplit_once('#').unwrap().0;
+        let noncanonical = alloc::format!("wsh( pk{})", &raw[4..]);
+        let checksum = miniscript::descriptor::checksum::desc_checksum(&noncanonical).unwrap();
+        let policy = CustomDescriptorPolicy {
+            descriptor: alloc::format!("{noncanonical}#{checksum}"),
+            fingerprint: [0x12, 0x34, 0x56, 0x78],
+        };
+        assert!(matches!(
+            miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::try_from(
+                &policy
+            ),
+            Err(WalletError::DescriptorCanonicalization) | Err(WalletError::UnsupportedDescriptor)
+        ));
+
+        let wrong = "wpkh(0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798)";
+        let checksum = miniscript::descriptor::checksum::desc_checksum(&wrong).unwrap();
+        let policy = CustomDescriptorPolicy {
+            descriptor: alloc::format!("{wrong}#{checksum}"),
+            fingerprint: [0x12, 0x34, 0x56, 0x78],
+        };
+        assert!(matches!(
+            miniscript::Descriptor::<miniscript::descriptor::DescriptorPublicKey>::try_from(
+                &policy
+            ),
+            Err(WalletError::UnsupportedDescriptor)
+                | Err(WalletError::UnsupportedDescriptorFeature)
+                | Err(WalletError::DescriptorCanonicalization)
+        ));
     }
 
     #[test]
